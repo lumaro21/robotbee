@@ -1,0 +1,105 @@
+# Copia este archivo como robot.toml y ajústalo a tu robot (robot.toml no se sube al repo).
+# Configuración del robot. Cambia estos valores para ajustarlo a tu montaje.
+
+# Para hablarle: "Hey RobotBee, ..." (también sirve "Oye" o "Ey" antes del nombre)
+nombre = "RobotBee"
+
+# El robot frena solo si ve algo más cerca que esto (cm).
+distancia_seguridad_cm = 15
+
+[ev3]
+# "red" = por WiFi, con ev3dev y nuestro servidor HTTPS dentro del EV3 (lo recomendado)
+# "usb" o "bluetooth" = firmware original de LEGO
+conexion = "red"
+ip = "192.168.0.108"
+puerto_red = 8444
+usuario_ssh = "robot"
+# Solo para Bluetooth: el puerto COM que Windows creó al emparejar el EV3, ej. "COM5"
+puerto_bluetooth = ""
+
+# Puertos de los motores de las ruedas
+motor_izquierdo = "B"
+motor_derecho = "C"
+# Pon true si el robot va hacia atrás cuando le pides avanzar
+invertir_motores = false
+
+# Medidas para calcular distancias y giros (cm).
+# La rueda estándar del EV3 Education mide 5.6 cm de diámetro.
+diametro_rueda_cm = 5.6
+# Distancia entre el centro de la rueda izquierda y el de la derecha
+distancia_entre_ruedas_cm = 12.0
+
+# El EV3 dice por su bocina lo que va a hacer ("Avanzo 20 centímetros", "¡Obstáculo!")
+hablar = true
+# Ojos, batería y lo que está haciendo en la pantalla del EV3 (con el botón de atrás vuelve su menú)
+pantalla = true
+
+[celular]
+# El iPhone es la cara del robot: muestra los ojos y ve con su cámara.
+activado = true
+puerto = 8443
+# "frontal" = la cámara del lado de la pantalla (cara y cámara miran hacia adelante)
+camara = "frontal"
+# Fotos por segundo que manda el iPhone y su tamaño máximo en píxeles
+fps = 2
+ancho_max = 800
+# Voz del iPhone: parte de su nombre ("Paulina", "Mónica"). Vacío = elige una de mujer.
+# También se cambia en el iPhone: toca el texto de abajo de la cara y usa el selector "Voz".
+voz_iphone = ""
+# Voz natural generada en el PC, por defecto: "daniela" (Argentina) o "claude" (México).
+# Vacío = la voz del iPhone. En el engranaje de la página se cambia cuando quieras.
+voz_pc = "daniela"
+
+[voz]
+# Whisper convierte tu voz en texto en este PC. "base" es más rápido, "small" entiende mejor.
+modelo_whisper = "small"
+# Dónde corre Whisper: "auto" = la tarjeta gráfica NVIDIA si se puede (mucho más rápido);
+# "cpu" = siempre el procesador.
+dispositivo_whisper = "auto"
+modelo_claude = "claude-opus-5-5"
+# Cuánto piensa antes de responder: "low" responde más rápido, "high" razona más.
+esfuerzo = "low"
+# Después de una respuesta puedes seguir hablando sin decir su nombre durante estos segundos
+ventana_conversacion_s = 30
+# Si nadie le habla en estos minutos, olvida la conversación y empieza de nuevo
+olvidar_tras_min = 10
+
+[musica]
+# Dónde se abre YouTube para la música: "chrome" o "edge"
+navegador = "chrome"
+# Con qué perfil: "Default" es tu perfil principal de Chrome, con tu sesión de YouTube.
+# "aparte" = un perfil separado, sin tu sesión.
+perfil = "Default"
+
+[whatsapp]
+# Usa WhatsApp de escritorio de este PC. Siempre pide tu "sí" antes de enviar.
+activado = true
+# Código de país para números que no lo traen (57 = Colombia)
+pais = "57"
+
+[busqueda]
+# Buscar en internet: noticias, clima, resultados, precios. Cada búsqueda cuesta ~1 centavo de dólar.
+activada = true
+# Dónde vives, para que busque resultados de aquí. La ciudad ayuda con el clima.
+lugar = "Colombia"
+ciudad = ""
+# Código de país para el buscador: déjalo vacío (no acepta "CO" para Colombia).
+pais = ""
+zona_horaria = "America/Bogota"
+# Búsquedas máximas por respuesta
+max_por_respuesta = 3
+
+[vigilante]
+# "RobotBee, vigila la casa": si ve movimiento, manda una foto a este WhatsApp
+telefono = ""   # tu WhatsApp con código de país, p. ej. "+573001234567"
+espera_entre_avisos_s = 60
+max_avisos_por_hora = 10
+# Si vigilando se queda este tiempo sin cámara (pausa o iPhone desconectado), te avisa
+sin_camara_s = 60
+
+[caras]
+# Saluda por el nombre a las caras que aprendió ("aprende mi cara, soy Luisa")
+saludar = true
+horas_entre_saludos = 3
+# Qué tan parecida debe ser una cara para reconocerla (más alto = más estricto)
+umbral = 0.40

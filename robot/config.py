@@ -1,0 +1,139 @@
+"""Carga la configuración desde robot.toml (en la raíz del proyecto)."""
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+ARCHIVO = RAIZ / "robot.toml"
+EJEMPLO = RAIZ / "robot.ejemplo.toml"  # el del repo; robot.toml (tus datos) no se sube
+
+
+@dataclass
+class ConfigEV3:
+    conexion: str = "usb"  # "red" (WiFi, ev3dev), "usb" o "bluetooth" (firmware de LEGO)
+    ip: str = ""
+    puerto_red: int = 8444
+    usuario_ssh: str = "robot"
+    puerto_bluetooth: str = ""
+    motor_izquierdo: str = "B"
+    motor_derecho: str = "C"
+    invertir_motores: bool = False
+    diametro_rueda_cm: float = 5.6
+    distancia_entre_ruedas_cm: float = 12.0
+    hablar: bool = True  # el EV3 dice por su bocina lo que hace ("Avanzo 20 centímetros")
+    pantalla: bool = True  # ojos y lo que está haciendo en la pantalla del EV3
+
+
+@dataclass
+class ConfigCelular:
+    activado: bool = True
+    puerto: int = 8443
+    camara: str = "frontal"  # "frontal" (la de la pantalla) o "trasera"
+    fps: float = 2.0
+    ancho_max: int = 800
+    # Voz del iPhone: parte de su nombre ("Paulina", "Mónica"). Vacío = la elige la página
+    # (una de mujer, mejor si es "mejorada"). En el iPhone también se cambia en los ajustes.
+    voz_iphone: str = ""
+    # Voz natural generada en el PC (Piper): "daniela" o "claude". Vacío = la voz del iPhone.
+    # En el iPhone se puede cambiar en cualquier momento desde el engranaje.
+    voz_pc: str = "daniela"
+
+
+@dataclass
+class ConfigVoz:
+    # Whisper corre en el PC: "base" es rápido, "small" entiende mejor el español.
+    modelo_whisper: str = "small"
+    # Dónde corre Whisper: "auto" = la tarjeta gráfica NVIDIA si se puede (mucho más rápido),
+    # si no, el procesador. "cpu" para forzar el procesador.
+    dispositivo_whisper: str = "auto"
+    modelo_claude: str = "claude-opus-5-5"
+    esfuerzo: str = "low"  # low | medium | high: más alto = piensa más, tarda más
+    # Después de que el robot responde, puedes seguir hablando sin decir su nombre
+    ventana_conversacion_s: float = 30.0
+    # Si nadie habla en este tiempo, empieza una conversación nueva
+    olvidar_tras_min: float = 10.0
+
+
+@dataclass
+class ConfigMusica:
+    navegador: str = "chrome"  # "chrome" o "edge": dónde se abre YouTube
+    perfil: str = "aparte"  # tu perfil ("Default", "Profile 1"...) o "aparte"
+
+
+@dataclass
+class ConfigWhatsApp:
+    activado: bool = True
+    pais: str = "57"  # código de país para números sin "+" (57 = Colombia)
+
+
+@dataclass
+class ConfigBusqueda:
+    activada: bool = True  # buscar en internet (noticias, clima, resultados...)
+    lugar: str = "Colombia"  # dónde vive la persona (se lo dice a Claude)
+    ciudad: str = ""  # opcional: mejora el clima y lo local
+    # Código de país para el buscador (2 letras). Vacío: el buscador no acepta todos los
+    # países (con "CO" responde que Colombia no está soportada).
+    pais: str = ""
+    zona_horaria: str = "America/Bogota"
+    max_por_respuesta: int = 3  # búsquedas máximas por respuesta (cada una cuesta ~1 centavo)
+
+
+@dataclass
+class ConfigVigilante:
+    telefono: str = ""  # tu WhatsApp: a este número llegan los avisos con foto
+    espera_entre_avisos_s: float = 60.0
+    max_avisos_por_hora: int = 10
+    sin_camara_s: float = 60.0  # si vigilando se queda este tiempo sin fotos, avisa
+
+
+@dataclass
+class ConfigCaras:
+    saludar: bool = True  # saluda por el nombre a las caras que aprendió
+    horas_entre_saludos: float = 3.0
+    umbral: float = 0.40  # qué tan parecida debe ser una cara (más alto = más estricto)
+
+
+@dataclass
+class Config:
+    nombre: str = "Robot"
+    distancia_seguridad_cm: float = 15.0
+    # El robot ofrece sus herramientas a Claude Code en http://127.0.0.1:<puerto_mcp>/mcp
+    puerto_mcp: int = 8765
+    ev3: ConfigEV3 = field(default_factory=ConfigEV3)
+    celular: ConfigCelular = field(default_factory=ConfigCelular)
+    voz: ConfigVoz = field(default_factory=ConfigVoz)
+    whatsapp: ConfigWhatsApp = field(default_factory=ConfigWhatsApp)
+    musica: ConfigMusica = field(default_factory=ConfigMusica)
+    busqueda: ConfigBusqueda = field(default_factory=ConfigBusqueda)
+    vigilante: ConfigVigilante = field(default_factory=ConfigVigilante)
+    caras: ConfigCaras = field(default_factory=ConfigCaras)
+
+
+def _armar(clase, datos: dict):
+    conocidos = {f.name for f in fields(clase)}
+    desconocidos = set(datos) - conocidos
+    if desconocidos:
+        raise ValueError(f"Claves desconocidas en robot.toml: {', '.join(sorted(desconocidos))}")
+    return clase(**datos)
+
+
+def cargar_config(ruta: Path = ARCHIVO) -> Config:
+    if not ruta.exists():
+        if ruta == ARCHIVO and EJEMPLO.exists():
+            ruta = EJEMPLO  # recién clonado: usa el ejemplo hasta que copies tu robot.toml
+        else:
+            return Config()
+    datos = tomllib.loads(ruta.read_text(encoding="utf-8"))
+    ev3 = _armar(ConfigEV3, datos.pop("ev3", {}))
+    celular = _armar(ConfigCelular, datos.pop("celular", {}))
+    voz = _armar(ConfigVoz, datos.pop("voz", {}))
+    whatsapp = _armar(ConfigWhatsApp, datos.pop("whatsapp", {}))
+    musica = _armar(ConfigMusica, datos.pop("musica", {}))
+    busqueda = _armar(ConfigBusqueda, datos.pop("busqueda", {}))
+    vigilante = _armar(ConfigVigilante, datos.pop("vigilante", {}))
+    caras = _armar(ConfigCaras, datos.pop("caras", {}))
+    return _armar(Config, {**datos, "ev3": ev3, "celular": celular, "voz": voz,
+                           "whatsapp": whatsapp, "musica": musica, "busqueda": busqueda,
+                           "vigilante": vigilante, "caras": caras})

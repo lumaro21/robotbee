@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<title>Ojos del robot</title>
+<style>
+  /* El color de los ojos cambia suave entre emociones */
+  @property --ojo { syntax: '<color>'; inherits: true; initial-value: #5fd4ff; }
+  :root { --fondo: #000; --texto: #9aa4ad; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--fondo); color: var(--texto);
+    font: 16px/1.45 -apple-system, system-ui, sans-serif;
+    overflow: hidden; -webkit-user-select: none; user-select: none;
+  }
+
+  /* ------------------------------------------------ Pantalla de inicio */
+  #inicio {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; padding: 24px; text-align: center;
+  }
+  #inicio h1 { color: #fff; font-size: 26px; margin: 0; }
+  #inicio p { margin: 0; max-width: 30em; }
+  #empezar {
+    font: inherit; font-size: 20px; font-weight: 600; padding: 16px 30px; border: 0;
+    border-radius: 14px; background: #5fd4ff; color: #002233;
+  }
+  #error { color: #ff8a80; min-height: 1.4em; max-width: 30em; }
+
+  /* ------------------------------------------------ La cara */
+  #cara {
+    position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: center; gap: 6vmin; --ojo: #5fd4ff; --mx: 0vmin; --my: 0vmin;
+    padding-bottom: 14vmin;  /* la cara un poco arriba: abajo van los subtítulos */
+    transition: --ojo .5s ease;
+  }
+  /* Un color por emoción */
+  #cara.neutral { --ojo: #5fd4ff; }
+  #cara.feliz { --ojo: #ffd166; }
+  #cara.triste { --ojo: #6c8cff; }
+  #cara.sorprendido { --ojo: #c9f6ff; }
+  #cara.pensando { --ojo: #b388ff; }
+  #cara.dormido { --ojo: #4a78b0; }
+  #cara.escuchando { --ojo: #5cf2a0; }
+  #cara.enojado { --ojo: #ff5a5f; }
+  #cara.confundido { --ojo: #ffa94d; }
+  #cara.amor { --ojo: #ff6fae; }
+  #cara.oyendo { --ojo: #5cf2a0; }   /* mientras alguien le habla: verde */
+
+  .ojos {
+    position: relative; display: flex; gap: 14vmin; translate: var(--mx) var(--my);
+    transition: translate .35s ease, transform .4s ease;
+  }
+  .ojo {
+    position: relative; width: 22vmin; height: 30vmin; border-radius: 7vmin;
+    background: var(--ojo); overflow: hidden;
+    box-shadow: 0 0 6vmin color-mix(in srgb, var(--ojo) 45%, transparent);
+    transition: width .3s ease, height .3s ease, border-radius .3s ease, transform .12s ease,
+                box-shadow .3s ease;
+  }
+  .brillo {
+    position: absolute; width: 5vmin; height: 5vmin; border-radius: 50%; background: #fff;
+    opacity: .55; top: 16%; left: 20%; transition: opacity .3s ease;
+  }
+  .parpado, .parpado-inf {
+    position: absolute; left: -20%; width: 140%; background: var(--fondo);
+    transition: top .3s ease, transform .3s ease;
+  }
+  .parpado { height: 60%; top: -60%; }
+  .parpado-inf { height: 100%; top: 100%; border-radius: 50%; }
+  .parpadea .ojo { transform: scaleY(.08); }
+
+  /* Forma de los ojos según la emoción */
+  .feliz .parpado-inf, .amor .parpado-inf { top: 48%; }
+  .feliz .ojo { width: 26vmin; height: 26vmin; border-radius: 50%; }
+  .feliz .brillo, .dormido .brillo, .amor .brillo { opacity: 0; }
+  .triste .ojo { height: 26vmin; transform: translateY(3vmin); }
+  .triste .ojo.izq .parpado { top: -22%; transform: rotate(-16deg); }
+  .triste .ojo.der .parpado { top: -22%; transform: rotate(16deg); }
+  .enojado .ojo { height: 24vmin; }
+  .enojado .ojo.izq .parpado { top: -18%; transform: rotate(20deg); }
+  .enojado .ojo.der .parpado { top: -18%; transform: rotate(-20deg); }
+  .sorprendido .ojo {
+    width: 30vmin; height: 34vmin; border-radius: 50%;
+    box-shadow: 0 0 9vmin color-mix(in srgb, var(--ojo) 60%, transparent);
+  }
+  .pensando .ojos, .razonando .ojos { transform: translate(6vmin, -6vmin); }
+  .pensando .ojo { height: 26vmin; }
+  .pensando .parpado { top: -36%; }
+  .pensando .ojo.izq { height: 22vmin; }
+  .confundido .ojo.izq { height: 14vmin; }
+  .confundido .ojo.izq .parpado { top: -24%; transform: rotate(-10deg); }
+  .dormido .ojo { height: 3vmin; box-shadow: none; transform: translateY(6vmin); }
+  .amor .ojo { background: transparent; box-shadow: none; overflow: visible; }
+  .amor .ojo::after {
+    content: "♥"; position: absolute; inset: -6vmin; display: flex; align-items: center;
+    justify-content: center; font-size: 36vmin; line-height: 1; color: var(--ojo);
+    text-shadow: 0 0 5vmin color-mix(in srgb, var(--ojo) 50%, transparent);
+  }
+
+  /* Mejillas sonrojadas y lágrima */
+  .mejilla {
+    position: absolute; bottom: -5vmin; width: 9vmin; height: 4.5vmin; border-radius: 50%;
+    background: #ff7aa8; opacity: 0; filter: blur(.6vmin); transition: opacity .4s ease;
+  }
+  .mejilla.izq { left: -6vmin; }
+  .mejilla.der { right: -6vmin; }
+  .feliz .mejilla, .amor .mejilla { opacity: .55; }
+  .lagrima {
+    position: absolute; left: 6vmin; top: 100%; width: 3.2vmin; height: 4.6vmin;
+    background: #8fb4ff; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; opacity: 0;
+  }
+
+  /* La boca */
+  .boca {
+    width: 14vmin; height: 3vmin; border: 1.4vmin solid transparent;
+    border-bottom-color: var(--ojo); border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    /* Sin transición de color: ya la hace --ojo; dos transiciones juntas la vuelven lenta. */
+    transition: width .3s ease, height .3s ease, border-radius .3s ease, transform .3s ease,
+                opacity .3s ease;
+  }
+  .feliz .boca, .amor .boca { width: 22vmin; height: 8vmin; }
+  .triste .boca, .enojado .boca {
+    height: 5vmin; border-bottom-color: transparent; border-top-color: var(--ojo);
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0; transform: translateY(2vmin);
+  }
+  .enojado .boca { width: 12vmin; }
+  .sorprendido .boca { width: 7vmin; height: 8vmin; border-color: var(--ojo); border-radius: 50%; }
+  .pensando .boca, .confundido .boca {
+    width: 9vmin; height: 0; border-radius: 0; transform: translateX(5vmin) rotate(-8deg);
+  }
+  .dormido .boca { width: 6vmin; height: 0; border-radius: 0; opacity: .6; }
+  .escuchando .boca, .oyendo .boca { width: 8vmin; height: 2vmin; }
+  #cara.hablando .boca {
+    width: 10vmin; height: 7vmin; border-color: var(--ojo); border-radius: 50%;
+    background: color-mix(in srgb, var(--ojo) 25%, transparent);
+  }
+
+  /* Signos: ? ! z z z ♥ */
+  #signo {
+    position: absolute; top: calc(50% - 40vmin); left: calc(50% - 44vmin); font-size: 12vmin;
+    font-weight: 700;
+    color: var(--ojo); opacity: 0; transition: opacity .3s ease;
+  }
+  .confundido #signo::after { content: "?"; }
+  .sorprendido #signo::after { content: "!"; }
+  .dormido #signo::after { content: "z z z"; font-size: 8vmin; }
+  .amor #signo::after { content: "♥"; }
+  .confundido #signo, .sorprendido #signo, .dormido #signo, .amor #signo { opacity: 1; }
+
+  /* Ondas de sonido: alguien le está hablando */
+  #ondas { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  #ondas span {
+    position: absolute; left: -36vmin; top: -36vmin; width: 72vmin; height: 72vmin;
+    border-radius: 50%; border: .6vmin solid var(--ojo); opacity: 0;
+  }
+
+  /* Burbuja de pensamiento: entendiendo o pensando */
+  #burbuja {
+    position: absolute; top: calc(50% - 38vmin); left: calc(50% + 30vmin); display: flex;
+    gap: 2.2vmin; opacity: 0;
+    transition: opacity .3s ease;
+  }
+  #burbuja span { width: 3.6vmin; height: 3.6vmin; border-radius: 50%; background: var(--ojo); }
+  .pensando #burbuja, .razonando #burbuja, .procesando #burbuja { opacity: 1; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .amor .ojo::after { animation: latido 1s ease-in-out infinite; }
+    .triste .lagrima { animation: lagrima 2.4s ease-in infinite; }
+    #cara.hablando .boca { animation: hablar .26s ease-in-out infinite alternate; }
+    .confundido #signo, .sorprendido #signo, .dormido #signo, .amor #signo {
+      animation: flotar 3s ease-in-out infinite;
+    }
+    .oyendo #ondas span, .escuchando #ondas span { animation: onda 1.6s ease-out infinite; }
+    .oyendo #ondas span:nth-child(2), .escuchando #ondas span:nth-child(2) { animation-delay: .8s; }
+    #burbuja span { animation: salto 1s ease-in-out infinite; }
+    #burbuja span:nth-child(2) { animation-delay: .15s; }
+    #burbuja span:nth-child(3) { animation-delay: .3s; }
+    .procesando .ojos { animation: escanear 1.1s ease-in-out infinite alternate; }
+  }
+  @keyframes latido { 50% { transform: scale(1.1); } }
+  @keyframes lagrima { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: .9; }
+                       100% { opacity: 0; transform: translateY(14vmin); } }
+  @keyframes hablar { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+  @keyframes flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3vmin); } }
+  @keyframes onda { from { transform: scale(.5); opacity: .5; } to { transform: scale(1.25); opacity: 0; } }
+  @keyframes salto { 0%, 100% { transform: translateY(0); opacity: .35; }
+                     50% { transform: translateY(-2.2vmin); opacity: 1; } }
+  @keyframes escanear { from { transform: translateX(-4vmin); } to { transform: translateX(4vmin); } }
+
+  /* ------------------------------------------------ Qué está haciendo (arriba) */
+  #actividad {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%;
+    transform: translate(-50%, -150%); display: flex; align-items: center; gap: 10px;
+    padding: 8px 18px; border-radius: 999px; background: rgba(255, 255, 255, .09);
+    color: #eef3f7; font-size: 15px; opacity: 0; white-space: nowrap;
+    transition: transform .3s ease, opacity .3s ease;
+  }
+  #actividad.visible { transform: translate(-50%, 0); opacity: 1; }
+  #actividad .punto { width: 10px; height: 10px; border-radius: 50%; background: #5cf2a0; }
+  #actividad.entendiendo .punto { background: #ffc857; }
+  #actividad.pensando .punto { background: #b388ff; }
+  #actividad.pausa .punto { background: #7d8794; }
+  @media (prefers-reduced-motion: no-preference) {
+    #actividad.visible:not(.pausa) .punto { animation: pulso .7s ease-in-out infinite alternate; }
+  }
+  @keyframes pulso { to { transform: scale(1.6); opacity: .5; } }
+
+  /* ------------------------------------------------ Botón de pausa (arriba a la izquierda) */
+  #pausa {
+    position: fixed; top: max(12px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left)); display: none; align-items: center; gap: 8px;
+    min-height: 44px; padding: 0 18px 0 14px; border: 0; border-radius: 999px;
+    background: rgba(255, 255, 255, .09); color: #eef3f7;
+    font: inherit; font-size: 15px; font-weight: 600; transition: background .3s ease, color .3s ease;
+  }
+  body.encendido #pausa { display: flex; }
+  #pausa svg { width: 18px; height: 18px; fill: currentColor; }
+  #pausa .play, body.pausado #pausa .bars { display: none; }
+  body.pausado #pausa .play { display: block; }
+  body.pausado #pausa { background: #ffd166; color: #2a1d00; }
+  #pausa:active, #boton-ajustes:active { transform: scale(.96); }
+  /* Botón de ajustes (voz y vista de la cámara), al lado de Pausar */
+  #boton-ajustes {
+    position: fixed; top: max(12px, env(safe-area-inset-top));
+    left: calc(max(14px, env(safe-area-inset-left)) + 150px); display: none; align-items: center;
+    justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, .09); color: #eef3f7;
+  }
+  body.encendido #boton-ajustes { display: flex; }
+  body.ajustes #boton-ajustes { background: #5fd4ff; color: #002233; }
+  #boton-ajustes svg { width: 22px; height: 22px; fill: currentColor; }
+  #pausa:disabled { opacity: .6; }
+
+  /* ------------------------------------------------ Subtítulos (abajo) */
+  #subtitulo {
+    position: fixed; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 34px);
+    transform: translateX(-50%); max-width: 86vw; text-align: center; color: #fff;
+    font-size: clamp(14px, 3.8vmin, 22px); line-height: 1.3; padding: 6px 14px;
+    border-radius: 12px; background: rgba(255, 255, 255, .07); opacity: 0;
+    transition: opacity .3s ease; pointer-events: none;
+  }
+  #subtitulo.visible { opacity: 1; }
+  #subtitulo.persona { color: #9fdcff; font-style: italic; }
+
+  /* ------------------------------------------------ Estado de conexión (tócalo: ver cámara) */
+  #estado {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 0;
+    padding: 10px 18px max(10px, env(safe-area-inset-bottom));
+    text-align: center; font-size: 13px; opacity: .8; transition: opacity 1s ease;
+    white-space: nowrap;
+  }
+  #estado.tenue { opacity: 0; }
+  #estado .punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                   margin-right: 6px; background: #ff5252; vertical-align: 1px; }
+  #estado.ok .punto { background: #69f0ae; }
+  /* El video debe seguir en pantalla para que iOS lo actualice; por eso es diminuto. */
+  #vista {
+    position: fixed; right: 12px; top: 12px; width: 2px; height: 2px; opacity: .01;
+    border-radius: 10px; transition: all .3s ease;
+  }
+  #vista.espejo { transform: scaleX(-1); }
+  body.ajustes #vista { width: 30vmin; height: auto; opacity: 1; }
+  body.ajustes #estado { opacity: .9; }
+
+  /* ------------------------------------------------ Elegir la voz (en ajustes) */
+  #panel-voz {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 40px); display: none; gap: 10px;
+    align-items: center; padding: 10px 14px; border-radius: 14px;
+    background: rgba(255, 255, 255, .1); color: #eef3f7; font-size: 15px; max-width: 92vw;
+  }
+  body.ajustes #panel-voz { display: flex; }
+  #panel-voz select {
+    font: inherit; font-size: 15px; max-width: 52vw; padding: 6px 8px; border-radius: 8px;
+    border: 0; background: #1d2730; color: #eef3f7;
+  }
+  #panel-voz button {
+    font: inherit; font-size: 15px; font-weight: 600; padding: 7px 14px; border: 0;
+    border-radius: 999px; background: #5fd4ff; color: #002233;
+  }
+
+  /* ------------------------------------------------ Destello al tomar una foto */
+  #destello {
+    position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none;
+    transition: opacity .45s ease-out;
+  }
+  #destello.ya { opacity: .95; transition: none; }
+
+  /* ------------------------------------------------ Hay una versión nueva de esta página */
+  #actualizar {
+    position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+    display: none; padding: 9px 18px; border: 0; border-radius: 999px; background: #ffd166;
+    color: #2a1d00; font: inherit; font-size: 15px; font-weight: 600;
+  }
+  body.encendido.desactualizada #actualizar { display: block; }
+
+  /* ------------------------------------------------ Modo vigilante (arriba a la derecha) */
+  #vigilando {
+    position: fixed; top: max(12px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right)); display: none; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 999px; background: rgba(255, 82, 82, .16);
+    color: #ffb3b3; font-size: 14px; font-weight: 600;
+  }
+  #vigilando .punto { width: 9px; height: 9px; border-radius: 50%; background: #ff5252; }
+  body.vigilando #vigilando { display: flex; }
+  @media (prefers-reduced-motion: no-preference) {
+    #vigilando .punto { animation: pulso 1s ease-in-out infinite alternate; }
+  }
+</style>
+</head>
+<body>
+  <section id="inicio">
+    <h1 id="titulo">Ojos del robot</h1>
+    <p>Pon el iPhone acostado (horizontal), con la pantalla mirando hacia adelante del robot.</p>
+    <button id="empezar">Encender ojos</button>
+    <p>Safari te pedirá permiso para la cámara y el micrófono: elige <b>Permitir</b>.
+       Deja esta página abierta y la pantalla encendida; si cambias de app, el robot se queda ciego y sordo.</p>
+    <p id="como-hablar">Para hablarle, di su nombre primero, o toca su cara y habla.</p>
+    <p id="error"></p>
+  </section>
+
+  <section id="cara" class="neutral">
+    <div id="ondas"><span></span><span></span></div>
+    <div class="ojos">
+      <div class="ojo izq"><div class="brillo"></div><div class="parpado"></div><div class="parpado-inf"></div></div>
+      <div class="ojo der"><div class="brillo"></div><div class="parpado"></div><div class="parpado-inf"></div></div>
+      <div class="mejilla izq"></div><div class="mejilla der"></div>
+      <div class="lagrima"></div>
+    </div>
+    <div class="boca"></div>
+    <div id="signo"></div>
+    <div id="burbuja"><span></span><span></span><span></span></div>
+  </section>
+
+  <div id="actividad"><span class="punto"></span><span id="actividad-texto"></span></div>
+  <button id="pausa" type="button" aria-pressed="false">
+    <svg class="bars" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>
+    <svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.4-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8z"/></svg>
+    <span id="pausa-texto">Pausar</span>
+  </button>
+  <button id="boton-ajustes" type="button" aria-label="Ajustes: voz y cámara">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+  </button>
+  <div id="subtitulo"></div>
+  <div id="vigilando"><span class="punto"></span>Vigilando</div>
+  <div id="destello"></div>
+  <button id="actualizar" type="button">Actualización lista · toca para recargar</button>
+  <div id="panel-voz">
+    <label for="voces">Voz</label>
+    <select id="voces"></select>
+    <button id="probar-voz" type="button">Probar</button>
+  </div>
+  <video id="vista" playsinline muted autoplay></video>
+  <div id="estado" class="tenue"><span class="punto"></span><span id="estado-texto"></span></div>
+
+<script>
+const CONFIG = __CONFIG__;
+const token = new URLSearchParams(location.search).get('t') || '';
+const ajustes = { fps: CONFIG.fps || 2, ancho_max: CONFIG.ancho_max || 800 };
+const $ = (s) => document.querySelector(s);
+const cara = $('#cara');
+const video = $('#vista');
+const lienzo = document.createElement('canvas');
+const ctx = lienzo.getContext('2d');
+const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let emocion = 'neutral';            // la que se ve
+let emocionPC = CONFIG.emocion || 'neutral';  // la que pide el PC
+let pausado = false;               // botón de pausa: cámara y micrófono apagados
+let fallos = 0;
+let ocultarEstado = null;
+let textoEstado = '';
+let avisoHasta = 0;                // un aviso de problema se queda unos segundos a la vista
+
+$('#titulo').textContent = 'Ojos de ' + (CONFIG.nombre || 'el robot');
+if (CONFIG.nombre) {
+  $('#como-hablar').textContent = 'Para hablarle di «Hey ' + CONFIG.nombre + '», o toca su cara y habla.';
+}
+if (CONFIG.camara === 'user') video.classList.add('espejo');
+
+// ---------------------------------------------------------------- Cara
+
+function ponerEmocion(nueva) {
+  if (nueva === emocion) return;
+  cara.classList.replace(emocion, nueva);
+  emocion = nueva;
+}
+
+// En pausa la cara duerme, diga lo que diga el PC.
+function mostrarEmocion() {
+  ponerEmocion(pausado ? 'dormido' : emocionPC);
+}
+
+// Un problema que la persona debe alcanzar a leer (no lo tapa el siguiente "todo bien").
+function avisar(texto) {
+  avisoHasta = performance.now() + 6000;
+  mostrarEstado(false, texto);
+}
+
+function mostrarEstado(ok, texto) {
+  const caja = $('#estado');
+  // Si no cambió nada, no lo vuelve a mostrar: así se desvanece y no estorba.
+  if (ok && texto === textoEstado && caja.classList.contains('ok')) return;
+  textoEstado = texto;
+  $('#estado-texto').textContent = texto;
+  caja.classList.toggle('ok', ok);
+  caja.classList.remove('tenue');
+  clearTimeout(ocultarEstado);
+  if (ok) ocultarEstado = setTimeout(() => caja.classList.add('tenue'), 4000);
+}
+
+async function parpadear() {
+  const conParpadeo = ['neutral', 'pensando', 'sorprendido', 'escuchando', 'confundido', 'enojado'];
+  for (;;) {
+    await dormir(2500 + Math.random() * 3500);
+    if (!conParpadeo.includes(emocion) || voz.hablando) continue;
+    const veces = Math.random() < 0.2 ? 2 : 1;
+    for (let i = 0; i < veces; i++) {
+      cara.classList.add('parpadea');
+      await dormir(120);
+      cara.classList.remove('parpadea');
+      await dormir(140);
+    }
+  }
+}
+
+async function mirarAlrededor() {
+  for (;;) {
+    await dormir(1800 + Math.random() * 3000);
+    const ocupado = ['razonando', 'procesando', 'oyendo'].some((c) => cara.classList.contains(c));
+    const libre = emocion === 'neutral' && !ocupado;
+    const x = libre ? (Math.random() * 2 - 1) * 4 : 0;
+    const y = libre ? (Math.random() * 2 - 1) * 2.5 : 0;
+    cara.style.setProperty('--mx', x.toFixed(1) + 'vmin');
+    cara.style.setProperty('--my', y.toFixed(1) + 'vmin');
+  }
+}
+
+async function mantenerPantalla() {
+  try {
+    if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+  } catch (e) { /* si no se puede, el usuario puede quitar el bloqueo automático */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') mantenerPantalla();
+});
+
+// ---------------------------------------------------------------- Qué está haciendo + subtítulos
+
+let actividadPC = null;            // lo que dice el PC: transcribiendo / pensando (+ detalle)
+let enviandoHasta = 0;             // justo después de mandar el audio, antes de que el PC responda
+let ultimoOido = CONFIG.oido ? CONFIG.oido.id : 0;
+let ocultarSubtitulo = null;
+
+function pintarActividad() {
+  let estado = null, texto = '';
+  if (voz.hablando) {
+    estado = null;  // mientras habla se ven los subtítulos
+  } else if (enVoz) {
+    estado = 'oyendo'; texto = 'Te escucho…';
+  } else if (actividadPC && actividadPC.estado === 'pensando') {
+    estado = 'pensando'; texto = (actividadPC.detalle || 'Pensando') + '…';
+  } else if (pausado) {
+    estado = 'pausa'; texto = 'En pausa · no veo ni oigo';
+  } else if ((actividadPC && actividadPC.estado === 'transcribiendo') || performance.now() < enviandoHasta) {
+    estado = 'entendiendo'; texto = 'Entendiendo…';
+  }
+  const caja = $('#actividad');
+  caja.className = estado ? 'visible ' + estado : '';
+  if (estado) $('#actividad-texto').textContent = texto;
+  cara.classList.toggle('oyendo', estado === 'oyendo');
+  cara.classList.toggle('procesando', estado === 'entendiendo');
+  cara.classList.toggle('razonando', estado === 'pensando');
+  cara.classList.toggle('hablando', voz.hablando);
+}
+
+function mostrarSubtitulo(texto, tipo, ms) {
+  const caja = $('#subtitulo');
+  caja.textContent = texto;
+  caja.className = 'visible ' + tipo;
+  clearTimeout(ocultarSubtitulo);
+  if (ms) ocultarSubtitulo = setTimeout(() => { caja.className = ''; }, ms);
+}
+
+function quitarSubtitulo() {
+  clearTimeout(ocultarSubtitulo);
+  $('#subtitulo').className = '';
+}
+
+// ---------------------------------------------------------------- Ojos: fotos al PC
+
+function capturar() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w || !h) return Promise.resolve(null);
+  const escala = Math.min(1, ajustes.ancho_max / Math.max(w, h));
+  lienzo.width = Math.round(w * escala);
+  lienzo.height = Math.round(h * escala);
+  ctx.drawImage(video, 0, 0, lienzo.width, lienzo.height);
+  return new Promise((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.7));
+}
+
+// El botón de pausa despierta al bucle para que el PC se entere enseguida.
+let despertarBucle = null;
+function esperarBucle(ms) {
+  return new Promise((listo) => {
+    const t = setTimeout(() => { despertarBucle = null; listo(); }, ms);
+    despertarBucle = () => { clearTimeout(t); despertarBucle = null; listo(); };
+  });
+}
+
+// Manda una foto a la vez y, en la respuesta, recibe qué mostrar y qué decir.
+// En pausa (o mientras la cámara arranca) manda solo un "pulso" sin foto.
+async function enviarFotos() {
+  for (;;) {
+    const inicio = performance.now();
+    let foto = null;
+    try {
+      foto = pausado ? null : await capturar();
+      const consulta = '?t=' + encodeURIComponent(token) + '&ultimo=' + voz.ultimoDicho
+                       + '&hablado=' + voz.hablado;
+      const r = foto
+        ? await fetch('/cuadro' + consulta, {
+            method: 'POST', body: foto, cache: 'no-store',
+            headers: { 'Content-Type': 'image/jpeg' },
+          })
+        : await fetch('/pulso' + consulta + '&pausa=' + (pausado ? 1 : 0),
+                      { method: 'POST', cache: 'no-store' });
+      if (!r.ok) {
+        throw new Error(r.status === 403 ? 'código inválido, escanea otra vez el QR'
+                                         : 'el PC respondió ' + r.status);
+      }
+      const s = await r.json();
+      if (s.fps) ajustes.fps = s.fps;
+      if (s.ancho_max) ajustes.ancho_max = s.ancho_max;
+      if (s.emocion) { emocionPC = s.emocion; mostrarEmocion(); }
+      document.body.classList.toggle('vigilando', !!s.vigilando);
+      document.body.classList.toggle('desactualizada', !!s.version && !!CONFIG.version
+                                                        && s.version !== CONFIG.version);
+      if (typeof s.destello === 'number') {
+        if (ultimoDestello !== null && s.destello > ultimoDestello) destellar();
+        ultimoDestello = s.destello;
+      }
+      actividadPC = s.actividad || null;
+      if (actividadPC) enviandoHasta = 0;
+      if (s.oido && s.oido.id > ultimoOido) {
+        ultimoOido = s.oido.id;
+        if (!voz.hablando) mostrarSubtitulo('«' + s.oido.texto + '»', 'persona', 4000);
+      }
+      for (const frase of s.decir || []) {
+        if (frase.id > voz.ultimoDicho) {
+          voz.ultimoDicho = frase.id;
+          encolarHabla(frase.texto, frase.id);
+        }
+      }
+      pintarActividad();
+      fallos = 0;
+      const gasto = typeof s.gasto_hoy === 'number' ? ' · gastado hoy: $' + s.gasto_hoy.toFixed(2) : '';
+      let que;
+      if (pausado) que = 'en pausa: cámara y micrófono apagados';
+      else if (foto) que = (voz.activa || voz.hablando ? 'viendo y oyendo' : 'viendo')
+                           + ' · ' + ajustes.fps + ' fotos por segundo';
+      else que = video.srcObject ? 'encendiendo la cámara…' : 'sin cámara' + (voz.activa ? ', oyendo' : '');
+      if (performance.now() > avisoHasta) mostrarEstado(true, que + gasto);
+    } catch (e) {
+      fallos++;
+      mostrarEstado(false, 'sin conexión con el PC (' + e.message + ')');
+      await dormir(Math.min(5000, 500 * fallos));
+    }
+    // En pausa basta con preguntar una vez por segundo si hay algo que decir.
+    const espera = (pausado ? 1000 : 1000 / ajustes.fps) - (performance.now() - inicio);
+    if (espera > 0) await esperarBucle(espera);
+  }
+}
+
+// ---------------------------------------------------------------- Oídos: detectar cuándo alguien habla
+
+// previos: ~0.6 s de audio de antes de detectar la voz, para no cortar el "Hey".
+// silencioMs: cuánto silencio cierra la frase (1 s: responde antes y aún deja pausas cortas).
+const VAD = { minimo: 0.012, factor: 3, framesInicio: 2, silencioMs: 1000, maxMs: 15000,
+              previos: 14, minDuracionS: 1.0 };
+// activa: el micrófono está encendido ahora. quiere: debe estarlo (se apaga un momento al hablar).
+const voz = { ctx: null, nodo: null, fuente: null, pista: null, activa: false, quiere: false,
+              hablando: false, ultimoDicho: CONFIG.ultima_frase || 0, forzarHasta: 0,
+              hablado: CONFIG.ultima_frase || 0 };
+let ruido = 0.006, enVoz = false, framesVoz = 0, inicioVoz = 0, silencioDesde = 0;
+let fraseForzada = false;
+let previos = [], grabacion = [];
+
+function prepararAudio() {
+  // iOS solo deja crear el audio y la voz dentro de un toque de la persona.
+  const Contexto = window.AudioContext || window.webkitAudioContext;
+  voz.ctx = new Contexto();
+  voz.nodo = voz.ctx.createScriptProcessor(2048, 1, 1);
+  const mudo = voz.ctx.createGain();
+  mudo.gain.value = 0;
+  voz.nodo.connect(mudo);
+  mudo.connect(voz.ctx.destination);
+  voz.nodo.onaudioprocess = (e) => procesarAudio(e.inputBuffer.getChannelData(0));
+  voz.ctx.resume();
+  try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch (e) { /* sin voz */ }
+}
+
+async function encenderMicrofono() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  voz.pista = stream.getAudioTracks()[0];
+  voz.fuente = voz.ctx.createMediaStreamSource(stream);
+  voz.fuente.connect(voz.nodo);
+  if (voz.ctx.state !== 'running') await voz.ctx.resume();
+  voz.activa = true;
+}
+
+function apagarMicrofono() {
+  if (voz.fuente) voz.fuente.disconnect();
+  if (voz.pista) voz.pista.stop();
+  voz.fuente = voz.pista = null;
+  voz.activa = false;
+  enVoz = false;
+  framesVoz = 0;
+  previos = [];
+  grabacion = [];
+  pintarActividad();
+}
+
+function procesarAudio(entrada) {
+  if (!voz.activa || voz.hablando) return;
+  const muestras = new Float32Array(entrada);  // el navegador reutiliza su búfer
+  let suma = 0;
+  for (let i = 0; i < muestras.length; i++) suma += muestras[i] * muestras[i];
+  const nivel = Math.sqrt(suma / muestras.length);
+  const umbral = Math.max(VAD.minimo, ruido * VAD.factor);
+  const ahora = performance.now();
+  if (!enVoz) {
+    previos.push(muestras);  // guardamos un poquito de antes para no cortar la primera sílaba
+    if (previos.length > VAD.previos) previos.shift();
+    if (nivel > umbral) {
+      framesVoz++;
+    } else {
+      framesVoz = 0;
+      ruido = ruido * 0.95 + nivel * 0.05;  // aprende el ruido de fondo
+    }
+    if (framesVoz >= VAD.framesInicio) {
+      enVoz = true;
+      inicioVoz = ahora;
+      silencioDesde = 0;
+      fraseForzada = ahora < voz.forzarHasta;
+      grabacion = previos;
+      previos = [];
+      pintarActividad();
+    }
+    return;
+  }
+  grabacion.push(muestras);
+  if (nivel > umbral * 0.7) silencioDesde = 0;
+  else if (!silencioDesde) silencioDesde = ahora;
+  if ((silencioDesde && ahora - silencioDesde > VAD.silencioMs) || ahora - inicioVoz > VAD.maxMs) {
+    terminarFrase();
+  }
+}
+
+function terminarFrase() {
+  enVoz = false;
+  framesVoz = 0;
+  const partes = grabacion;
+  grabacion = [];
+  const segundos = partes.length * 2048 / voz.ctx.sampleRate;
+  if (segundos < VAD.minDuracionS) { pintarActividad(); return; }
+  if (fraseForzada) voz.forzarHasta = 0;
+  enviandoHasta = performance.now() + 1500;  // "Entendiendo…" al instante, hasta que el PC avise
+  pintarActividad();
+  fetch('/voz?t=' + encodeURIComponent(token) + '&forzado=' + (fraseForzada ? 1 : 0), {
+    method: 'POST', body: aWav(partes, voz.ctx.sampleRate),
+    headers: { 'Content-Type': 'audio/wav' },
+  }).catch(() => avisar('no pude mandar el audio al PC'));
+}
+
+function aWav(partes, tasa) {
+  // Junta los pedazos, baja a 16 kHz y arma un WAV de 16 bits mono.
+  const total = partes.reduce((n, p) => n + p.length, 0);
+  const todo = new Float32Array(total);
+  let pos = 0;
+  for (const p of partes) { todo.set(p, pos); pos += p.length; }
+  const razon = tasa / 16000;
+  const n = Math.floor(total / razon);
+  const pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * razon), b = Math.min(total, Math.floor((i + 1) * razon));
+    let suma = 0;
+    for (let j = a; j < b; j++) suma += todo[j];
+    const v = suma / Math.max(1, b - a);
+    pcm[i] = Math.max(-1, Math.min(1, v)) * 32767;
+  }
+  const buffer = new ArrayBuffer(44 + pcm.length * 2);
+  const d = new DataView(buffer);
+  const texto = (p, s) => { for (let i = 0; i < s.length; i++) d.setUint8(p + i, s.charCodeAt(i)); };
+  texto(0, 'RIFF'); d.setUint32(4, 36 + pcm.length * 2, true); texto(8, 'WAVE');
+  texto(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true);
+  d.setUint16(34, 16, true); texto(36, 'data'); d.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buffer, 44).set(pcm);
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+// ---------------------------------------------------------------- Boca: decir en voz alta
+
+let vozElegida = null;   // voz del iPhone (también es la de respaldo)
+let vozPC = null;        // id de la voz natural del PC ("daniela"), o null = voz del iPhone
+let colaHabla = Promise.resolve();
+let vocesEs = [];
+let vocesInformadas = '';
+const PREFERIDAS = ['es-co', 'es-mx', 'es-us', 'es-419', 'es-es'];
+// Voces de mujer en español de Apple: por defecto se elige una de estas.
+const FEMENINAS = ['paulina', 'mónica', 'monica', 'marisol', 'isabela', 'francisca', 'angélica',
+                   'angelica', 'soledad', 'ximena', 'laura', 'paloma', 'carmen', 'helena',
+                   'luciana', 'valeria', 'elvira', 'dalia', 'sabina', 'sandy', 'shelley', 'flo'];
+const CLAVE_VOZ = 'robotbee_voz';
+
+const idiomaDe = (v) => (v.lang || '').toLowerCase().replace('_', '-');
+const esMejorada = (v) => /mejorad|enhanced|premium|neural/i.test(v.name + ' ' + v.voiceURI);
+const esFemenina = (v) => FEMENINAS.some((n) => v.name.toLowerCase().includes(n));
+
+// Primero las "mejoradas", luego las de mujer, luego por país (Colombia, México...).
+function puntaje(v) {
+  const i = PREFERIDAS.indexOf(idiomaDe(v));
+  return (esMejorada(v) ? 0 : 1000) + (esFemenina(v) ? 0 : 100) + (i < 0 ? 50 : i);
+}
+
+function vozGuardada() {
+  try { return localStorage.getItem(CLAVE_VOZ) || ''; } catch (e) { return ''; }
+}
+
+function elegirVoz() {
+  vocesEs = speechSynthesis.getVoices().filter((v) => idiomaDe(v).startsWith('es'));
+  vocesEs.sort((a, b) => puntaje(a) - puntaje(b));
+  // Voz del PC: la que elegiste en el selector ("pc:daniela"); si no elegiste nada, la de robot.toml.
+  const guardada = vozGuardada();
+  const deLaPC = guardada ? (guardada.startsWith('pc:') ? guardada.slice(3) : '') : (CONFIG.voz_pc || '');
+  vozPC = (CONFIG.voces_pc || []).some((v) => v.id === deLaPC) ? deLaPC : null;
+  // Voz del iPhone: la que elegiste; si no, la de robot.toml; si no, la mejor.
+  const pedida = ((guardada.startsWith('pc:') ? '' : guardada) || CONFIG.voz_iphone || '').toLowerCase();
+  const exacta = vocesEs.find((v) => v.voiceURI.toLowerCase() === pedida);
+  const parecida = pedida && vocesEs.find((v) => v.name.toLowerCase().includes(pedida));
+  vozElegida = exacta || parecida || vocesEs[0] || null;
+  pintarSelectorVoz();
+  informarVoces();
+}
+
+function pintarSelectorVoz() {
+  const sel = $('#voces');
+  sel.innerHTML = '';
+  const grupo = (titulo) => {
+    const g = document.createElement('optgroup');
+    g.label = titulo;
+    sel.appendChild(g);
+    return g;
+  };
+  const opcion = (padre, valor, texto, elegida) => {
+    const o = document.createElement('option');
+    o.value = valor;
+    o.textContent = texto;
+    o.selected = elegida;
+    padre.appendChild(o);
+  };
+  if ((CONFIG.voces_pc || []).length) {
+    const g = grupo('Naturales (las genera el PC)');
+    for (const v of CONFIG.voces_pc) opcion(g, 'pc:' + v.id, v.nombre, vozPC === v.id);
+  }
+  const g = grupo('Del iPhone');
+  if (!vocesEs.length) {
+    opcion(g, 'iphone', 'La del iPhone (no muestra la lista)', !vozPC);
+    return;
+  }
+  for (const v of vocesEs) {
+    opcion(g, v.voiceURI, v.name + ' · ' + v.lang + (esMejorada(v) ? ' ★' : ''),
+           !vozPC && !!vozElegida && v.voiceURI === vozElegida.voiceURI);
+  }
+}
+
+function nombreVozPC() {
+  const v = (CONFIG.voces_pc || []).find((x) => x.id === vozPC);
+  return v ? v.nombre + ' (PC)' : '';
+}
+
+// El PC anota qué voces tiene el iPhone y cuál está usando (sale en su registro).
+function informarVoces() {
+  const datos = JSON.stringify({
+    voces: vocesEs.map((v) => ({ nombre: v.name, idioma: v.lang, mejorada: esMejorada(v) })),
+    elegida: vozPC ? nombreVozPC()
+                   : (vozElegida ? vozElegida.name + ' (' + vozElegida.lang + ')' : ''),
+  });
+  if (datos === vocesInformadas || !vocesEs.length) return;
+  vocesInformadas = datos;
+  fetch('/voces?t=' + encodeURIComponent(token), {
+    method: 'POST', body: datos, headers: { 'Content-Type': 'application/json' },
+  }).catch(() => { vocesInformadas = ''; });
+}
+
+function probarVoz() {
+  desbloquearAltavoz();  // es un toque: iOS deja reproducir audio desde aquí
+  encolarHabla('Hola, soy ' + (CONFIG.nombre || 'tu robot') + '. ¿Te gusta esta voz?');
+}
+
+$('#voces').addEventListener('change', (e) => {
+  try { localStorage.setItem(CLAVE_VOZ, e.target.value); } catch (err) { /* sin memoria */ }
+  elegirVoz();
+  probarVoz();
+});
+$('#probar-voz').addEventListener('click', probarVoz);
+if ('speechSynthesis' in window) {
+  elegirVoz();
+  speechSynthesis.onvoiceschanged = elegirVoz;
+  // Safari a veces entrega la lista de voces tarde y sin avisar: se vuelve a pedir un par de veces.
+  [800, 2500, 6000].forEach((ms) => setTimeout(() => { if (!vocesEs.length) elegirVoz(); }, ms));
+}
+
+function decirFrase(frase) {
+  return new Promise((listo) => {
+    const u = new SpeechSynthesisUtterance(frase);
+    u.lang = vozElegida ? vozElegida.lang : 'es-MX';
+    if (vozElegida) u.voice = vozElegida;
+    const limite = setTimeout(listo, 3000 + frase.length * 100);  // por si iOS no avisa al terminar
+    u.onend = u.onerror = () => { clearTimeout(limite); listo(); };
+    speechSynthesis.speak(u);
+  });
+}
+
+// La voz natural del PC llega como audio (WAV) y suena por este reproductor.
+const altavoz = new Audio();
+const SILENCIO = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+
+// iOS solo deja reproducir audio después de un toque: se "abre" el reproductor en ese momento.
+function desbloquearAltavoz() {
+  if (altavoz.dataset.listo) return;
+  altavoz.src = SILENCIO;
+  altavoz.play().then(() => { altavoz.dataset.listo = '1'; }).catch(() => {});
+}
+
+function pedirAudio(frase, vozId) {
+  return fetch('/tts?t=' + encodeURIComponent(token) + '&voz=' + encodeURIComponent(vozId), {
+    method: 'POST', body: frase, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  }).then((r) => {
+    if (!r.ok) throw new Error('el PC respondió ' + r.status);
+    return r.blob();
+  });
+}
+
+function reproducir(blob) {
+  return new Promise((listo, falla) => {
+    const url = URL.createObjectURL(blob);
+    let limite = null;
+    const terminar = (error) => {
+      clearTimeout(limite);
+      altavoz.onended = altavoz.onerror = null;
+      URL.revokeObjectURL(url);
+      if (error) falla(error); else listo();
+    };
+    limite = setTimeout(() => terminar(), 60000);  // por si iOS no avisa al terminar
+    altavoz.onended = () => terminar();
+    altavoz.onerror = () => terminar(new Error('no pude reproducir el audio'));
+    altavoz.src = url;
+    altavoz.play().catch((e) => terminar(e));
+  });
+}
+
+async function hablar(texto) {
+  voz.hablando = true;
+  // Apagar el micrófono mientras habla: no se oye a sí mismo y el parlante suena más fuerte.
+  if (voz.activa) apagarMicrofono();
+  pintarActividad();
+  const frases = (texto.match(/[^.!?]+[.!?]*/g) || [texto]).map((f) => f.trim()).filter(Boolean);
+  const conPC = vozPC;
+  const audios = [];
+  const preparar = (i) => {  // pide el audio al PC; null si falla (entonces habla el iPhone)
+    if (conPC && i < frases.length && !audios[i]) audios[i] = pedirAudio(frases[i], conPC).catch(() => null);
+  };
+  preparar(0);
+  for (let i = 0; i < frases.length; i++) {
+    preparar(i + 1);  // la siguiente frase se prepara mientras dice esta
+    mostrarSubtitulo(frases[i], 'robot', 0);
+    let dicha = false;
+    if (conPC) {
+      const audio = await audios[i];
+      if (audio) {
+        try { await reproducir(audio); dicha = true; } catch (e) { /* habla la voz del iPhone */ }
+      }
+    }
+    if (!dicha) await decirFrase(frases[i]);
+  }
+  quitarSubtitulo();
+  await dormir(300);
+  if (voz.quiere && !pausado && !voz.activa) {  // en pausa se queda apagado
+    try { await encenderMicrofono(); }
+    catch (e) { avisar('no pude volver a encender el micrófono'); }
+  }
+  voz.hablando = false;
+  pintarActividad();
+}
+
+// id: número de la frase que mandó el PC. Al terminar de decirla se le avisa enseguida
+// (así la foto sale justo cuando dice "¡Whiskey!").
+function encolarHabla(texto, id) {
+  colaHabla = colaHabla.then(() => hablar(texto)).then(() => {
+    if (id && id > voz.hablado) {
+      voz.hablado = id;
+      if (despertarBucle) despertarBucle();
+    }
+  });
+}
+
+$('#actualizar').addEventListener('click', (e) => { e.stopPropagation(); location.reload(); });
+
+let ultimoDestello = null;
+function destellar() {
+  const d = $('#destello');
+  d.classList.add('ya');
+  requestAnimationFrame(() => requestAnimationFrame(() => d.classList.remove('ya')));
+}
+
+// ---------------------------------------------------------------- Cámara
+
+async function encenderCamara() {
+  video.srcObject = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: CONFIG.camara || 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: false,
+  });
+  await video.play();
+}
+
+function apagarCamara() {
+  const s = video.srcObject;
+  if (s) s.getTracks().forEach((t) => t.stop());  // iOS quita el punto verde: apagada de verdad
+  video.srcObject = null;
+}
+
+// ---------------------------------------------------------------- Pausa
+
+function pintarPausa() {
+  document.body.classList.toggle('pausado', pausado);
+  $('#pausa').setAttribute('aria-pressed', String(pausado));
+  $('#pausa-texto').textContent = pausado ? 'Reanudar' : 'Pausar';
+  mostrarEmocion();
+  pintarActividad();
+  if (despertarBucle) despertarBucle();  // que el PC se entere ya
+}
+
+function pausar() {
+  pausado = true;
+  apagarCamara();
+  if (voz.activa) apagarMicrofono();
+  voz.forzarHasta = 0;
+  enviandoHasta = 0;
+  if (voz.ctx) voz.ctx.suspend();
+  quitarSubtitulo();
+  pintarPausa();
+}
+
+async function reanudar() {
+  const boton = $('#pausa');
+  boton.disabled = true;
+  // iOS solo deja reanudar el audio dentro del toque, antes de cualquier espera.
+  if (voz.ctx && voz.ctx.state !== 'running') voz.ctx.resume();
+  const problemas = [];
+  try { await encenderCamara(); }
+  catch (e) { problemas.push('no pude encender la cámara'); }
+  if (CONFIG.voz) {
+    voz.quiere = true;
+    // Si está hablando, el micrófono se enciende solo cuando termine.
+    if (!voz.hablando) {
+      try { await encenderMicrofono(); }
+      catch (e) { voz.quiere = false; problemas.push('no pude encender el micrófono'); }
+    }
+  }
+  boton.disabled = false;
+  if (!video.srcObject && !voz.quiere) {  // no encendió nada: sigue en pausa
+    avisar(problemas.join(' y '));
+    return;
+  }
+  pausado = false;
+  pintarPausa();
+  if (problemas.length) avisar(problemas.join(' y '));
+}
+
+$('#pausa').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (pausado) reanudar(); else pausar();
+});
+
+// ---------------------------------------------------------------- Inicio
+
+$('#empezar').addEventListener('click', async () => {
+  $('#error').textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('#error').textContent = 'Aquí no puedo usar la cámara. Abre la dirección completa en Safari (debe empezar con https).';
+    return;
+  }
+  if (CONFIG.voz) prepararAudio();
+  desbloquearAltavoz();
+  if ('speechSynthesis' in window) elegirVoz();
+  try {
+    await encenderCamara();
+  } catch (e) {
+    $('#error').textContent = e.name === 'NotAllowedError'
+      ? 'Necesito permiso para la cámara. Toca de nuevo y elige Permitir (o actívalo en Ajustes > Safari > Cámara).'
+      : 'No pude abrir la cámara: ' + e.message;
+    return;
+  }
+  let avisoMicrofono = '';
+  if (CONFIG.voz) {
+    try { await encenderMicrofono(); voz.quiere = true; }
+    catch (e) {
+      avisoMicrofono = 'sin micrófono: ' + (e.name === 'NotAllowedError' ? 'no diste permiso' : e.message);
+    }
+  }
+  $('#inicio').style.display = 'none';
+  cara.style.display = 'flex';
+  document.body.classList.add('encendido');
+  cara.classList.add(emocion);
+  if (avisoMicrofono) avisar(avisoMicrofono);
+  mantenerPantalla();
+  parpadear();
+  mirarAlrededor();
+  enviarFotos();
+});
+
+// Tocar la cara = "te escucho": la próxima frase va para el robot aunque no digas su nombre.
+cara.addEventListener('click', () => {
+  if (pausado) {  // dormido no se despierta por un toque sin querer: solo con el botón
+    mostrarSubtitulo('Estoy en pausa. Toca «Reanudar» para despertarme.', 'robot', 3500);
+    return;
+  }
+  if (!voz.activa) return;
+  voz.forzarHasta = performance.now() + 8000;
+  $('#actividad-texto').textContent = 'Te escucho…';
+  $('#actividad').className = 'visible oyendo';
+  cara.classList.add('oyendo');
+  setTimeout(() => { if (!enVoz) pintarActividad(); }, 1800);
+});
+
+// Ajustes (botón del engranaje o tocar el texto de abajo): elegir la voz y ver la cámara.
+function alternarAjustes(e) {
+  e.stopPropagation();
+  if ('speechSynthesis' in window) elegirVoz();  // por si el iPhone descargó voces nuevas
+  document.body.classList.toggle('ajustes');
+  $('#estado').classList.remove('tenue');
+}
+$('#estado').addEventListener('click', alternarAjustes);
+$('#boton-ajustes').addEventListener('click', alternarAjustes);
+</script>
+</body>
+</html>

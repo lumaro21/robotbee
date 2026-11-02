@@ -1,0 +1,4 @@
+# Lo que corre en el EV3 (Linux) debe tener saltos de línea de Linux, aunque se clone en Windows.
+*.sh text eol=lf
+*.service text eol=lf
+robot/ev3_red/*.py text eol=lf

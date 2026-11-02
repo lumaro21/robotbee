@@ -1,0 +1,16 @@
+[Unit]
+Description=Cuerpo de RobotBee: servidor HTTPS del EV3 (puerto 8444)
+After=network.target
+
+[Service]
+User=robot
+WorkingDirectory=/home/robot/cuerpo_robot
+# El registro queda en servidor.log, como cuando se arranca a mano.
+ExecStart=/bin/sh -c 'exec /usr/bin/python3 servidor_ev3.py > servidor.log 2>&1'
+Environment=PYTHONUNBUFFERED=1
+# Siempre vuelve: tras un error, o cuando el instalador lo cierra para cargar código nuevo.
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

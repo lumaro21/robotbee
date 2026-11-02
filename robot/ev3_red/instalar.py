@@ -1,0 +1,156 @@
+"""Instala el servidor HTTPS en el EV3 por SSH y lo deja arrancando solo al encenderlo.
+
+    python -m robot.ev3_red instalar   # copia todo, reinicia el servidor y lo prueba
+    python -m robot.ev3_red arranque   # una sola vez: que arranque solo al encender el EV3
+                                       # (pide la contraseña del EV3 para sudo)
+    python -m robot.ev3_red estado     # ¿responde? ¿qué tiene conectado?
+    python -m robot.ev3_red registro   # últimas líneas del registro del servidor en el EV3
+"""
+from __future__ import annotations
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from robot.config import Config
+from robot.ev3_red.cliente import ClienteEV3
+from robot.ev3_red.llaves import (
+    CARPETA, HOSTS_CONOCIDOS, asegurar_certificado_ev3, asegurar_codigo, asegurar_llave_ssh,
+)
+
+SERVIDOR = Path(__file__).with_name("servidor_ev3.py")
+ARRANCAR = Path(__file__).with_name("arrancar.sh")
+SERVICIO = Path(__file__).with_name("cuerpo-robot.service")
+INSTALAR_SERVICIO = Path(__file__).with_name("instalar_servicio.sh")
+PANTALLA = Path(__file__).with_name("pantalla_ev3.py")
+CARPETA_REMOTA = "cuerpo_robot"
+# Todo el reinicio vive en arrancar.sh: así el comando SSH no contiene el nombre del
+# servidor y pkill no mata la propia sesión que lo está reiniciando.
+REINICIAR = f"sh ~/{CARPETA_REMOTA}/arrancar.sh"
+ARRANQUE = f"@reboot sh ~/{CARPETA_REMOTA}/arrancar.sh"
+
+
+class ErrorInstalacion(Exception):
+    pass
+
+
+def _opciones_ssh() -> list[str]:
+    # ServerAlive: si el EV3 se apaga a mitad de camino, SSH se rinde en ~15 s en vez de colgarse.
+    return ["-i", str(asegurar_llave_ssh()), "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+            "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
+            "-o", f"UserKnownHostsFile={HOSTS_CONOCIDOS}", "-o", "StrictHostKeyChecking=accept-new"]
+
+
+def ssh(cfg: Config, comando: str, timeout_s: float = 60) -> str:
+    destino = f"{cfg.ev3.usuario_ssh}@{cfg.ev3.ip}"
+    r = subprocess.run(["ssh", *_opciones_ssh(), destino, comando], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=timeout_s)
+    if r.returncode != 0:
+        raise ErrorInstalacion(f"Falló en el EV3: {comando}\n{r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def scp(cfg: Config, archivos: list[Path], carpeta_remota: str) -> None:
+    destino = f"{cfg.ev3.usuario_ssh}@{cfg.ev3.ip}:{carpeta_remota}/"
+    r = subprocess.run(["scp", *_opciones_ssh(), *map(str, archivos), destino],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=120)
+    if r.returncode != 0:
+        raise ErrorInstalacion(f"No pude copiar archivos al EV3:\n{r.stderr.strip()}")
+
+
+def cliente(cfg: Config) -> ClienteEV3:
+    return ClienteEV3(cfg.ev3.ip, cfg.ev3.puerto_red, CARPETA / "certificado.pem",
+                      asegurar_codigo(), timeout_s=10)
+
+
+def esperar_servidor(cfg: Config, segundos: float = 45) -> dict:
+    """El EV3 es lento: Python tarda varios segundos en arrancar."""
+    c = cliente(cfg)
+    limite = time.monotonic() + segundos
+    ultimo_error = None
+    while time.monotonic() < limite:
+        try:
+            return c.pedir("GET", "/estado")
+        except Exception as e:  # todavía arrancando
+            ultimo_error = e
+            time.sleep(1.5)
+    raise ErrorInstalacion(f"El servidor no respondió en {segundos:.0f} s: {ultimo_error}")
+
+
+def instalar(cfg: Config, avisar=print) -> dict:
+    if not cfg.ev3.ip:
+        raise ErrorInstalacion("Falta la IP del EV3 en robot.toml ([ev3] ip = ...)")
+    avisar(f"1. Entrando al EV3 ({cfg.ev3.usuario_ssh}@{cfg.ev3.ip}) con la llave...")
+    try:
+        sistema = ssh(cfg, "python3 --version; uname -r; command -v crontab || true")
+    except ErrorInstalacion as e:
+        raise ErrorInstalacion(
+            "No pude entrar con la llave. Corre primero robot\\ev3_red\\autorizar_ev3.ps1 "
+            f"(te pide la contraseña del EV3 una vez).\n{e}") from e
+    avisar("   " + " | ".join(sistema.splitlines()))
+    avisar("2. Preparando certificado HTTPS y código de acceso...")
+    certificado, clave = asegurar_certificado_ev3(cfg.ev3.ip)
+    codigo = CARPETA / "codigo.txt"
+    asegurar_codigo()
+    avisar("3. Copiando el servidor al EV3...")
+    ssh(cfg, f"mkdir -p ~/{CARPETA_REMOTA}")
+    scp(cfg, [SERVIDOR, PANTALLA, ARRANCAR, SERVICIO, INSTALAR_SERVICIO, certificado, clave,
+              codigo], CARPETA_REMOTA)
+    # arrancar.sh ejecutable: también se puede lanzar desde el menú del EV3 (File Browser).
+    ssh(cfg, f"chmod 600 ~/{CARPETA_REMOTA}/clave.pem ~/{CARPETA_REMOTA}/codigo.txt && "
+             f"chmod +x ~/{CARPETA_REMOTA}/arrancar.sh")
+    avisar("4. Arranque automático al encender el EV3...")
+    if arranca_solo(cfg):
+        avisar("   activado (servicio cuerpo-robot)")
+    elif "crontab" in sistema:
+        ssh(cfg, f"(crontab -l 2>/dev/null | grep -v 'arrancar[.]sh'; echo '{ARRANQUE}') "
+                 "| crontab -")
+    else:
+        avisar("   todavía no: actívalo una vez con 'python -m robot.ev3_red arranque' "
+               "(pide la contraseña del EV3)")
+    avisar("5. Reiniciando el servidor en el EV3 (tarda unos segundos)...")
+    ssh(cfg, REINICIAR)
+    estado = esperar_servidor(cfg)
+    avisar(f"Listo: el EV3 responde por HTTPS. Conectado: {estado.get('puertos')} | "
+           f"batería {estado.get('bateria_v')} V")
+    return estado
+
+
+def arranca_solo(cfg: Config) -> bool:
+    """¿Está activado el servicio que lo arranca al encender el EV3?"""
+    return ssh(cfg, "systemctl is-enabled cuerpo-robot.service 2>/dev/null || true").strip() \
+        == "enabled"
+
+
+def activar_arranque(cfg: Config) -> int:
+    """Instala el servicio con sudo. La contraseña la escribe la persona en esta terminal."""
+    print("Activando el arranque automático en el EV3. Escribe la contraseña del EV3 cuando "
+          "la pida (no se ve mientras la escribes).")
+    destino = f"{cfg.ev3.usuario_ssh}@{cfg.ev3.ip}"
+    r = subprocess.run(["ssh", "-t", *_opciones_ssh(), destino,
+                        f"sudo sh ~/{CARPETA_REMOTA}/instalar_servicio.sh"])
+    return r.returncode
+
+
+def main(argv=None) -> int:
+    from robot.config import cargar_config
+    orden = (argv or sys.argv[1:] or ["instalar"])[0]
+    cfg = cargar_config()
+    try:
+        if orden == "instalar":
+            instalar(cfg)
+        elif orden == "arranque":
+            return activar_arranque(cfg)
+        elif orden == "estado":
+            print(esperar_servidor(cfg, segundos=5))
+        elif orden == "registro":
+            print(ssh(cfg, f"tail -n 30 ~/{CARPETA_REMOTA}/servidor.log"))
+        else:
+            print(__doc__)
+            return 2
+    except ErrorInstalacion as e:
+        print(f"Error: {e}")
+        return 1
+    return 0
