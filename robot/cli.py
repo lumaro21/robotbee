@@ -1,0 +1,102 @@
+"""Control del robot desde la terminal, para probar sin Claude.
+
+    python -m robot.cli prueba            # revisa la conexión, lee sensores, pita y muestra ojos
+    python -m robot.cli prueba --mover    # además mueve un poco las ruedas
+    python -m robot.cli avanzar 20
+    python -m robot.cli girar -90
+    python -m robot.cli sensores
+    python -m robot.cli expresar feliz
+    python -m robot.cli --cuerpo simulado prueba --mover
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+
+from robot.config import cargar_config
+from robot.cuerpo import ErrorRobot, crear_cuerpo
+from robot.cuerpo.base import COLORES_LUZ, EMOCIONES
+
+
+def mostrar(valor) -> None:
+    if isinstance(valor, dict):
+        print(json.dumps(valor, ensure_ascii=False, indent=2))
+    else:
+        print(valor)
+
+
+def prueba(cuerpo, mover: bool) -> None:
+    print("1. Conectando...")
+    mostrar(cuerpo.info())
+    print("\n2. Sensores:")
+    mostrar(cuerpo.sensores())
+    print("\n3. Luz verde, dos pitidos y ojos felices")
+    cuerpo.luz("verde")
+    cuerpo.pitar(660, 150)
+    time.sleep(0.2)
+    cuerpo.pitar(880, 150)
+    cuerpo.expresar("feliz")
+    if not mover:
+        print("\n4. Sin movimiento. Para mover las ruedas usa --mover, con el robot en el piso "
+              "y espacio libre alrededor.")
+        return
+    print("\n4. Movimiento: 10 cm adelante, 10 cm atrás, 90° a la derecha y de vuelta")
+    for nombre, accion in (("avanzar 10", lambda: cuerpo.avanzar(10)),
+                           ("avanzar -10", lambda: cuerpo.avanzar(-10)),
+                           ("girar 90", lambda: cuerpo.girar(90)),
+                           ("girar -90", lambda: cuerpo.girar(-90))):
+        m = accion()
+        print(f"   {nombre}: {m.motivo}, avanzó {m.avance_cm} cm, giró {m.giro_grados}°")
+    print("\nPosición estimada:", cuerpo.pose())
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="python -m robot.cli", description="Control del robot")
+    p.add_argument("--cuerpo", default="ev3", choices=["ev3", "simulado"])
+    sub = p.add_subparsers(dest="orden", required=True)
+    s = sub.add_parser("prueba", help="revisión completa del robot")
+    s.add_argument("--mover", action="store_true", help="también mueve las ruedas")
+    sub.add_parser("estado")
+    sub.add_parser("sensores")
+    sub.add_parser("detener")
+    sub.add_parser("avanzar").add_argument("cm", type=float)
+    sub.add_parser("girar").add_argument("grados", type=float)
+    sub.add_parser("expresar").add_argument("emocion", choices=EMOCIONES)
+    sub.add_parser("luz").add_argument("color", choices=COLORES_LUZ)
+    s = sub.add_parser("pitar")
+    s.add_argument("frecuencia", type=int, nargs="?", default=880)
+    s.add_argument("ms", type=int, nargs="?", default=200)
+    a = p.parse_args(argv)
+
+    cuerpo = crear_cuerpo(a.cuerpo, cargar_config())
+    try:
+        if a.orden == "prueba":
+            prueba(cuerpo, a.mover)
+        elif a.orden == "estado":
+            mostrar(cuerpo.info())
+        elif a.orden == "sensores":
+            mostrar(cuerpo.sensores())
+        elif a.orden == "detener":
+            cuerpo.detener()
+        elif a.orden == "avanzar":
+            mostrar(cuerpo.avanzar(a.cm).como_dict())
+        elif a.orden == "girar":
+            mostrar(cuerpo.girar(a.grados).como_dict())
+        elif a.orden == "expresar":
+            cuerpo.expresar(a.emocion)
+        elif a.orden == "luz":
+            cuerpo.luz(a.color)
+        elif a.orden == "pitar":
+            cuerpo.pitar(a.frecuencia, a.ms)
+    except ErrorRobot as e:
+        print(f"Error: {e}")
+        return 1
+    finally:
+        cuerpo.cerrar()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

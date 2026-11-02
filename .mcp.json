@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "robot": {
+      "type": "http",
+      "url": "http://127.0.0.1:8765/mcp"
+    },
+    "robot-simulado": {
+      "command": "C:\\Users\\luisa\\Videos\\proyectoBorrar\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "robot.servidor_mcp"],
+      "env": {
+        "ROBOT_CUERPO": "simulado",
+        "ROBOT_CELULAR": "0",
+        "PYTHONPATH": "C:\\Users\\luisa\\Videos\\proyectoBorrar"
+      }
+    }
+  }
+}

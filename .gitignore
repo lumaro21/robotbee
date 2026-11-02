@@ -1,0 +1,21 @@
+# Datos privados: claves (Anthropic, Google), token de Gmail, llaves y certificados del EV3,
+# caras aprendidas, memoria, recordatorios, fotos, audios y modelos descargados.
+datos/
+
+# Tu configuración (tiene tu número de WhatsApp, IPs...). En el repo va robot.ejemplo.toml.
+robot.toml
+
+# Entorno de Python y archivos temporales
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+pytest-cache-files-*/
+
+# Por si acaso: archivos de claves o credenciales sueltos
+*.pem
+*.key
+.env
+credenciales*.json
+token*.json
+clave_*.txt
