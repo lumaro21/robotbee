@@ -41,17 +41,19 @@ QUE_ESTOY_HACIENDO = {
     "resumen_del_dia": "Preparando tu resumen del día",
     "vigilar": "Ajustando el modo vigilante", "aprender_cara": "Aprendiendo tu cara",
     "quien_esta": "Mirando quién está", "ver_caras": "Revisando las caras que conozco",
-    "olvidar_cara": "Olvidando esa cara",
+    "olvidar_cara": "Olvidando esa cara", "explorar": "Preparándome para explorar",
+    "buscar_persona": "Preparándome para buscar",
 }
 
 
 class Asistente:
     def __init__(self, cfg: Config, cuerpo, celular, transcriptor, cerebro, registro=print,
-                 musica=None, recordatorios=None) -> None:
+                 musica=None, recordatorios=None, explorador=None) -> None:
         self.cfg = cfg
         self.recordatorios = recordatorios
-        # Música, volumen, hora, fecha, "gracias": los atiende el PC sin Claude (gratis)
-        self.comandos = ComandosLocales(musica)
+        self.explorador = explorador  # robot.explorar.Explorador: "¡para!" también lo detiene
+        # Música, volumen, hora, fecha, explorar, "gracias": los atiende el PC sin Claude (gratis)
+        self.comandos = ComandosLocales(musica, explorador=explorador)
         self._volver_a_neutral: threading.Timer | None = None
         self.cuerpo = cuerpo
         self.musica = musica
@@ -211,6 +213,8 @@ class Asistente:
 
     def _parar(self) -> None:
         self.registro("¡Orden de parar!")
+        if self.explorador is not None and self.explorador.detener():
+            self.registro("Dejo de explorar.")
         try:
             self.cuerpo.detener()
         except ErrorRobot as e:

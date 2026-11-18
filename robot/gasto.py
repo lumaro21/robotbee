@@ -20,7 +20,7 @@ PRECIO_BUSQUEDA = 0.01  # dólares por búsqueda en internet ($10 por cada 1.000
 PRECIOS = {
     "claude-opus-5-5": (4.00, 20.00, 0.20, 5.00),
     "claude-opus-5": (5.00, 25.00, 0.50, 6.25),
-    "claude-sonnet-5-5": (2.00, 10.00, 0.20, 2.50),
+    "claude-sonnet-5-5": (2.00, 10.00, 0.10, 2.50),
 }
 
 

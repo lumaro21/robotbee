@@ -97,6 +97,24 @@ max_avisos_por_hora = 10
 # Si vigilando se queda este tiempo sin cámara (pausa o iPhone desconectado), te avisa
 sin_camara_s = 60
 
+[explorar]
+# "RobotBee, explora la casa": anda solo esquivando obstáculos hasta que le digas "¡para!".
+# Lo maneja el PC con el sensor de distancia: no gasta créditos de Claude.
+paso_cm = 30            # cuánto avanza antes de volver a mirar
+velocidad = 30          # de 5 a 100: despacio, para que alcance a frenar
+distancia_giro_cm = 30  # si ve algo más cerca que esto, busca otro camino
+max_minutos = 30        # por seguridad se detiene solo después de este rato (0 = nunca)
+bateria_min_pct = 15    # con menos batería que esto, deja de explorar
+
+[buscar]
+# "RobotBee, busca a Lu" (una cara aprendida) o "busca a alguien": explora mirando con la
+# cámara hasta encontrarla y va hacia ella. También corre en el PC, sin gastar créditos.
+max_minutos = 10            # si no la encuentra en este rato, se rinde
+vuelta_cada_pasos = 4       # cada tantos pasos da una vuelta completa mirando
+distancia_llegada_cm = 50   # se detiene a esta distancia de la persona
+campo_vision_grados = 60    # lo que abarca la cámara del iPhone de lado a lado
+camara_espejo = false       # true si al ver a la persona gira para el lado contrario
+
 [caras]
 # Saluda por el nombre a las caras que aprendió ("aprende mi cara, soy Luisa")
 saludar = true

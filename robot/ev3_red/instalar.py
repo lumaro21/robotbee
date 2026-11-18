@@ -37,7 +37,8 @@ class ErrorInstalacion(Exception):
 
 def _opciones_ssh() -> list[str]:
     # ServerAlive: si el EV3 se apaga a mitad de camino, SSH se rinde en ~15 s en vez de colgarse.
-    return ["-i", str(asegurar_llave_ssh()), "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+    # ConnectTimeout generoso: con el EV3 ocupado o por el hotspot, saludar tarda más de 10 s.
+    return ["-i", str(asegurar_llave_ssh()), "-o", "BatchMode=yes", "-o", "ConnectTimeout=30",
             "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
             "-o", f"UserKnownHostsFile={HOSTS_CONOCIDOS}", "-o", "StrictHostKeyChecking=accept-new"]
 

@@ -96,6 +96,27 @@ class ConfigCaras:
 
 
 @dataclass
+class ConfigExplorar:
+    # "RobotBee, explora la casa": anda solo esquivando obstáculos hasta que le digas "¡para!"
+    paso_cm: float = 30.0  # cuánto avanza de una vez antes de volver a mirar
+    velocidad: int = 30  # de 5 a 100: despacio, para que el sensor alcance a frenar
+    distancia_giro_cm: float = 30.0  # si ve algo más cerca que esto, busca otro camino
+    max_minutos: float = 30.0  # por seguridad se detiene solo después de este rato (0 = nunca)
+    bateria_min_pct: int = 15  # con menos batería que esto, deja de explorar
+
+
+@dataclass
+class ConfigBuscar:
+    # "RobotBee, busca a Lu": explora mirando con la cámara hasta encontrar esa cara
+    max_minutos: float = 10.0  # si no la encuentra en este rato, se rinde
+    vuelta_cada_pasos: int = 4  # cada tantos pasos da una vuelta completa mirando
+    distancia_llegada_cm: float = 50.0  # se detiene a esta distancia de la persona
+    campo_vision_grados: float = 60.0  # lo que abarca la cámara del iPhone de lado a lado
+    # Pon true si al ver a la persona gira para el lado contrario (la foto llega en espejo)
+    camara_espejo: bool = False
+
+
+@dataclass
 class Config:
     nombre: str = "Robot"
     distancia_seguridad_cm: float = 15.0
@@ -109,6 +130,8 @@ class Config:
     busqueda: ConfigBusqueda = field(default_factory=ConfigBusqueda)
     vigilante: ConfigVigilante = field(default_factory=ConfigVigilante)
     caras: ConfigCaras = field(default_factory=ConfigCaras)
+    explorar: ConfigExplorar = field(default_factory=ConfigExplorar)
+    buscar: ConfigBuscar = field(default_factory=ConfigBuscar)
 
 
 def _armar(clase, datos: dict):
@@ -134,6 +157,9 @@ def cargar_config(ruta: Path = ARCHIVO) -> Config:
     busqueda = _armar(ConfigBusqueda, datos.pop("busqueda", {}))
     vigilante = _armar(ConfigVigilante, datos.pop("vigilante", {}))
     caras = _armar(ConfigCaras, datos.pop("caras", {}))
+    explorar = _armar(ConfigExplorar, datos.pop("explorar", {}))
+    buscar = _armar(ConfigBuscar, datos.pop("buscar", {}))
     return _armar(Config, {**datos, "ev3": ev3, "celular": celular, "voz": voz,
                            "whatsapp": whatsapp, "musica": musica, "busqueda": busqueda,
-                           "vigilante": vigilante, "caras": caras})
+                           "vigilante": vigilante, "caras": caras, "explorar": explorar,
+                           "buscar": buscar})

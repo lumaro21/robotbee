@@ -26,8 +26,16 @@ robot.toml      Configuración: puertos de los motores, medidas de las ruedas, e
 .venv\Scripts\python.exe -m robot.cli prueba --mover    # robot en el piso, con espacio
 ```
 
-Para instalar desde cero: `python -m venv .venv` y luego
-`.venv\Scripts\python.exe -m pip install hidapi pyserial "mcp>=2" pytest`.
+Para instalar desde cero (Python 3.11 o más nuevo), en la carpeta del proyecto:
+
+```bash
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[dev]"         # todo lo necesario + pytest
+.venv\Scripts\python.exe -m pip install -e ".[dev,gpu]"     # además, Whisper en una tarjeta NVIDIA
+```
+
+La lista de paquetes está en `pyproject.toml`. Los modelos de Whisper y las voces se
+descargan solos en `datos\modelos` la primera vez.
 
 ## La cara: el iPhone
 
@@ -86,6 +94,36 @@ o desde el menú del EV3: File Browser → cuerpo_robot → arrancar.sh.
 Mientras se mueve, el robot revisa sus sensores unas 30 veces por segundo y frena solo
 si ve un obstáculo a menos de `distancia_seguridad_cm` o si se presiona el sensor de
 tacto. No ve hacia atrás ni a los lados.
+
+## Explorar solo
+
+"Hey RobotBee, explora la casa" (o "date una vuelta", "anda solo") y el robot anda por su
+cuenta hasta que le digas **"¡para!"** o "deja de explorar". Lo maneja el PC con el sensor
+de distancia, así que no gasta créditos de Claude:
+
+- Avanza en pasos cortos mirando al frente. Si algo le cierra el paso, mira a los lados y
+  sigue por donde haya más espacio; si todo está cerrado, da media vuelta.
+- Si choca con algo que el sensor no vio (las ruedas se atascan), retrocede un poco y gira.
+- Se detiene solo con poca batería, si se queda encerrado o tras `max_minutos` (sección
+  `[explorar]` de `robot.toml`). Cualquier movimiento a mano también lo detiene.
+
+### Buscar a alguien
+
+"Hey RobotBee, busca a Lu" (una cara que ya aprendió) o "busca a alguien". Explora igual,
+pero al empezar y cada pocos pasos da una vuelta completa mirando con la cámara. Cuando ve
+la cara, gira hasta tenerla al centro, se acerca hasta medio metro y dice "¡Te encontré, Lu!".
+Si no la encuentra en `max_minutos` (sección `[buscar]`), se rinde y lo dice.
+
+La cámara va cerca del piso: encuentra mejor a personas sentadas o a 2–3 metros, mirando
+más o menos hacia el robot. Si al ver a la persona gira para el lado contrario, pon
+`camara_espejo = true`.
+
+Para probarlo sin la voz:
+
+```bash
+.venv\Scripts\python.exe -m robot.cli explorar                          # Ctrl+C lo detiene
+.venv\Scripts\python.exe -m robot.cli --cuerpo simulado explorar --pasos 60
+```
 
 ## Configuración y datos privados
 

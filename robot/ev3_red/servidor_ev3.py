@@ -308,7 +308,8 @@ ICONOS = ("", "adelante", "atras", "derecha", "izquierda")
 
 def _leer_json(ruta):
     try:
-        with open(ruta) as f:
+        # utf-8 explícito: el Python del EV3 no tiene idioma y por defecto solo sabe ASCII
+        with open(ruta, encoding="utf-8") as f:
             datos = json.load(f)
         return datos if isinstance(datos, dict) else {}
     except (IOError, OSError, ValueError):
@@ -352,10 +353,11 @@ class Pantalla(object):
     def _guardar(self):
         temporal = self.ruta_estado + ".tmp"
         try:
-            with open(temporal, "w") as f:
+            # utf-8 explícito: sin él, "Giro 90°" o una tilde fallan en el EV3 (solo sabe ASCII)
+            with open(temporal, "w", encoding="utf-8") as f:
                 json.dump(self.datos, f, ensure_ascii=False)
             os.replace(temporal, self.ruta_estado)
-        except (IOError, OSError):
+        except (IOError, OSError, ValueError):
             pass  # la pantalla es un adorno: nunca debe frenar un movimiento
 
     def actualizar(self, encendida=None, emocion=None, texto=None, icono=None, texto_hasta=None):

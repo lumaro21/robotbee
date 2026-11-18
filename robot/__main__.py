@@ -32,6 +32,7 @@ from robot.whatsapp import WhatsApp
 from robot.servidor_mcp import crear_servidor
 from robot.voz.transcriptor import Transcriptor
 from robot.asistente import Asistente
+from robot.buscar import Buscador
 
 
 def registro(texto: str) -> None:
@@ -120,6 +121,10 @@ def main(argv=None) -> int:
     except Exception as e:
         registro(f"Caras: no disponible ({e})")
     fotos = Fotos()
+    # "RobotBee, explora la casa" / "busca a Lu": anda solo hasta que le digan "¡para!".
+    # Lo maneja el PC con el sensor de distancia y las caras: no gasta créditos.
+    explorador = Buscador(cuerpo, celular, caras, cfg.explorar, cfg.buscar, registro=registro,
+                          decir=avisar)
 
     def aviso_vigilante(texto: str, jpeg: bytes | None) -> None:
         if whatsapp is None:
@@ -149,7 +154,8 @@ def main(argv=None) -> int:
         f"Voz del iPhone: {d.get('elegida') or '?'} · tiene {len(d.get('voces', []))} voces en "
         f"español ({sum(1 for v in d.get('voces', []) if v.get('mejorada'))} mejoradas)")
     servidor = crear_servidor(cuerpo, cfg.nombre, celular, google, conversacion, musica,
-                              whatsapp, recordatorios, memoria, fotos, vigia, caras)
+                              whatsapp, recordatorios, memoria, fotos, vigia, caras,
+                              explorador)
 
     for ruidoso in ("faster_whisper", "httpx", "httpcore", "huggingface_hub", "mcp", "uvicorn",
                     "uvicorn.access", "uvicorn.error", "comtypes"):
@@ -184,7 +190,7 @@ def main(argv=None) -> int:
                  f"${hoy['usd']:.2f} en {hoy['respuestas']} respuestas")
 
     asistente = Asistente(cfg, cuerpo, celular, transcriptor, cerebro, registro, musica,
-                          recordatorios)
+                          recordatorios, explorador)
     asistente.iniciar()
     recordatorios.iniciar()
     vigia.iniciar()
@@ -199,12 +205,15 @@ def main(argv=None) -> int:
     registro(f"Herramientas para Claude Code: http://127.0.0.1:{cfg.puerto_mcp}/mcp")
     registro(f"Listo. Abre en el iPhone: {url}")
     registro(f'Para hablarle: "Hey {cfg.nombre}, ..." o toca su cara y habla.')
+    registro(f'Para que ande solo: "Hey {cfg.nombre}, explora la casa" o "busca a ...". '
+             'Para detenerlo: "¡para!"')
     try:
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
         registro("Apagando...")
     finally:
+        explorador.detener()
         asistente.detener()
         recordatorios.detener()
         vigia.detener()

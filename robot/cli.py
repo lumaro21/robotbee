@@ -7,6 +7,8 @@
     python -m robot.cli sensores
     python -m robot.cli expresar feliz
     python -m robot.cli --cuerpo simulado prueba --mover
+    python -m robot.cli explorar          # anda solo esquivando obstáculos; Ctrl+C lo detiene
+    python -m robot.cli --cuerpo simulado explorar --pasos 60
 """
 from __future__ import annotations
 
@@ -52,6 +54,23 @@ def prueba(cuerpo, mover: bool) -> None:
     print("\nPosición estimada:", cuerpo.pose())
 
 
+def explorar(cuerpo, cfg, pasos: int | None) -> None:
+    from robot.explorar import Explorador
+    explorador = Explorador(cuerpo, cfg.explorar, max_pasos=pasos,
+                            registro=lambda t: print(t, flush=True),
+                            decir=lambda t: print(f"(diría) {t}", flush=True))
+    explorador.iniciar()
+    print("Explorando. Presiona Ctrl+C para detenerlo.", flush=True)
+    try:
+        while explorador.activo:
+            time.sleep(0.2)
+    except KeyboardInterrupt:
+        print("\nDeteniendo...", flush=True)
+        explorador.detener()
+    mostrar(explorador.estado())
+    print(cuerpo.mapa())
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m robot.cli", description="Control del robot")
     p.add_argument("--cuerpo", default="ev3", choices=["ev3", "simulado"])
@@ -61,6 +80,8 @@ def main(argv=None) -> int:
     sub.add_parser("estado")
     sub.add_parser("sensores")
     sub.add_parser("detener")
+    s = sub.add_parser("explorar", help="anda solo esquivando obstáculos (Ctrl+C lo detiene)")
+    s.add_argument("--pasos", type=int, help="se detiene solo después de estos pasos")
     sub.add_parser("avanzar").add_argument("cm", type=float)
     sub.add_parser("girar").add_argument("grados", type=float)
     sub.add_parser("expresar").add_argument("emocion", choices=EMOCIONES)
@@ -70,7 +91,8 @@ def main(argv=None) -> int:
     s.add_argument("ms", type=int, nargs="?", default=200)
     a = p.parse_args(argv)
 
-    cuerpo = crear_cuerpo(a.cuerpo, cargar_config())
+    cfg = cargar_config()
+    cuerpo = crear_cuerpo(a.cuerpo, cfg)
     try:
         if a.orden == "prueba":
             prueba(cuerpo, a.mover)
@@ -80,6 +102,8 @@ def main(argv=None) -> int:
             mostrar(cuerpo.sensores())
         elif a.orden == "detener":
             cuerpo.detener()
+        elif a.orden == "explorar":
+            explorar(cuerpo, cfg, a.pasos)
         elif a.orden == "avanzar":
             mostrar(cuerpo.avanzar(a.cm).como_dict())
         elif a.orden == "girar":
