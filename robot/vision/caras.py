@@ -97,14 +97,24 @@ class Caras:
                     mejor, puntos = nombre, p
         return (mejor if puntos >= self.umbral else None), puntos
 
-    def reconocer(self, jpeg: bytes) -> list[dict]:
-        """Las caras de la foto: [{"nombre": "Luisa" o None si no la conoce, "parecido": 0.6}]."""
+    def reconocer(self, jpeg: bytes, con_posicion: bool = False) -> list[dict]:
+        """Las caras de la foto: [{"nombre": "Luisa" o None si no la conoce, "parecido": 0.6}].
+
+        con_posicion=True agrega dónde está cada una, para ir hacia ella: "x" de -1 (borde
+        izquierdo de la foto) a 1 (borde derecho), y "tamano" = ancho de la cara / ancho de la
+        foto (más grande = más cerca)."""
         img = self._imagen(jpeg)
         with self._candado:
             resultado = []
             for cara in self._encontrar(img):
                 nombre, puntos = self._quien(self._huella(img, cara))
-                resultado.append({"nombre": nombre, "parecido": round(puntos, 2)})
+                r = {"nombre": nombre, "parecido": round(puntos, 2)}
+                if con_posicion:
+                    ancho = img.shape[1]
+                    x, w = float(cara[0]), float(cara[2])
+                    r["x"] = round((x + w / 2) / ancho * 2 - 1, 2)
+                    r["tamano"] = round(w / ancho, 2)
+                resultado.append(r)
             return resultado
 
     # --- Aprender y olvidar ----------------------------------------------------------

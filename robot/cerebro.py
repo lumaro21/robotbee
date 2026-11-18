@@ -108,6 +108,10 @@ mire de frente al iPhone). quien_esta() te dice gratis quién está; mirar() cue
 saludas por su nombre a las caras que conoces. Con vigilar(true) vigilas la casa: si ves \
 movimiento, mandas una foto al WhatsApp de tu dueño; vigilar(false) lo apaga."""
 
+SISTEMA_EXPLORAR = """
+
+Con explorar(true) andas solo por la casa esquivando obstáculos con tu sensor de distancia, hasta que te digan «para»; lo maneja el PC y no gasta créditos. Al empezar, di que te pueden detener diciendo «para». explorar(false) lo apaga, y si te piden un movimiento a mano, la exploración se detiene sola. Para buscar a alguien de la casa, usa buscar_persona(nombre): explora mirando con la cámara hasta encontrar esa cara y va hacia ella (sin nombre, busca a cualquier persona). Solo encuentra caras que ya aprendiste."""
+
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre")
@@ -214,7 +218,8 @@ class Cerebro:
                                  "cuando importe el lugar." if donde else ""))
             if "web_search" in nombres else "") + (
             SISTEMA_RUTINA if "resumen_del_dia" in nombres else "") + (
-            SISTEMA_VISION if {"aprender_cara", "vigilar"} & nombres else "")
+            SISTEMA_VISION if {"aprender_cara", "vigilar"} & nombres else "") + (
+            SISTEMA_EXPLORAR if "explorar" in nombres else "")
         self._sistema_actual = self.sistema
         self.historial: list[dict] = []
         self._ultima = 0.0

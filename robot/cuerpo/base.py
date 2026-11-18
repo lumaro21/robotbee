@@ -80,6 +80,8 @@ class Odometria:
 class Cuerpo(ABC):
     tipo = "?"
     odometria: Odometria
+    # True = se mueve sin anunciar cada paso por su bocina (por ejemplo, al explorar solo)
+    callado = False
 
     @abstractmethod
     def info(self) -> dict: ...

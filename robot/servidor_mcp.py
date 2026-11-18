@@ -23,11 +23,15 @@ Emocion = Literal["neutral", "feliz", "triste", "sorprendido", "pensando", "dorm
 ColorLuz = Literal["apagada", "verde", "roja", "naranja"]
 
 
-def _instrucciones(cuerpo: Cuerpo, nombre: str, con_camara: bool) -> str:
+def _instrucciones(cuerpo: Cuerpo, nombre: str, con_camara: bool,
+                   con_explorar: bool = False) -> str:
     real = ("Es un robot físico: muévete con cuidado y en pasos cortos."
             if cuerpo.tipo != "simulado" else "Es un robot simulado en una habitación virtual.")
     camara = ("\n- Tienes ojos: mirar() toma una foto con la cámara del iPhone, que va al frente. "
               "Si falla, camara() dice cómo conectarlo." if con_camara else "")
+    explorar = ("\n- explorar(true) lo pone a andar solo esquivando obstáculos hasta que lo "
+                "detengas con explorar(false), detener() o cualquier movimiento a mano."
+                if con_explorar else "")
     return f"""Eres el cerebro de {nombre}, un robot con ruedas. {real}
 
 Convenciones: distancias en cm, ángulos en grados. girar(+) = derecha, girar(-) = izquierda.
@@ -40,16 +44,18 @@ Cómo trabajar:
   pero no ve hacia atrás ni a los lados.
 - Haz movimientos de máximo {MAX_AVANCE_CM} cm y revisa el resultado de cada uno: si
   "completado" es false, "motivo" dice por qué paró.
-- Usa expresar() para mostrar cómo te sientes y luz() para indicar qué estás haciendo.{camara}"""
+- Usa expresar() para mostrar cómo te sientes y luz() para indicar qué estás haciendo.{camara}{explorar}"""
 
 
 def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=None,
                    conversacion=None, musica=None, whatsapp=None, recordatorios=None,
-                   memoria=None, fotos=None, vigia=None, caras=None) -> MCPServer:
+                   memoria=None, fotos=None, vigia=None, caras=None,
+                   explorador=None) -> MCPServer:
     from robot.conversacion import Conversacion
     from robot.fotos import Fotos
     servidor = MCPServer(name="robot",
-                         instructions=_instrucciones(cuerpo, nombre, celular is not None))
+                         instructions=_instrucciones(cuerpo, nombre, celular is not None,
+                                                     explorador is not None))
     conversacion = conversacion or Conversacion()  # la misma para todos los "¿lo envío?"
     if fotos is None and celular is not None:
         fotos = Fotos()  # lo último que miró, para poder enviarlo
@@ -75,6 +81,14 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
         except ErrorRobot as e:
             raise ToolError(str(e)) from e  # ToolError: el mensaje le llega al modelo
 
+    def a_mano(funcion):
+        """Un movimiento pedido a mano primero detiene la exploración (si estaba andando solo)."""
+        def envuelta(*args):
+            if explorador is not None:
+                explorador.detener()
+            return funcion(*args)
+        return envuelta
+
     @servidor.tool(structured_output=True)
     async def estado() -> dict[str, Any]:
         """Información del robot: tipo de cuerpo, batería, qué hay conectado, avisos y posición."""
@@ -91,18 +105,36 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
 
         Frena solo si detecta un obstáculo delante. Devuelve cuánto avanzó de verdad
         y, si no completó el movimiento, el motivo."""
-        return (await en_hilo(cuerpo.avanzar, cm, velocidad)).como_dict()
+        return (await en_hilo(a_mano(cuerpo.avanzar), cm, velocidad)).como_dict()
 
     @servidor.tool(structured_output=True)
     async def girar(grados: float, velocidad: int = 30) -> dict[str, Any]:
         """Gira sobre su eje. Positivo = derecha, negativo = izquierda. velocidad de 5 a 100."""
-        return (await en_hilo(cuerpo.girar, grados, velocidad)).como_dict()
+        return (await en_hilo(a_mano(cuerpo.girar), grados, velocidad)).como_dict()
 
     @servidor.tool()
     async def detener() -> str:
-        """Detiene todos los motores de inmediato, incluso a mitad de un movimiento."""
-        await en_hilo(cuerpo.detener)
+        """Detiene todos los motores de inmediato, incluso a mitad de un movimiento.
+        También apaga el modo exploración."""
+        await en_hilo(a_mano(cuerpo.detener))
         return "Detenido."
+
+    if explorador is not None:
+        @servidor.tool(structured_output=True)
+        async def explorar(activar: bool) -> dict[str, Any]:
+            """activar=True: anda solo por la casa esquivando obstáculos, hasta que se le
+            ordene parar (no gasta créditos: lo maneja el PC). activar=False: deja de explorar.
+            Devuelve si está explorando, cuánto ha recorrido y, si ya paró, por qué."""
+            return await en_hilo(explorador.explorar, activar)
+
+    if explorador is not None and hasattr(explorador, "buscar"):
+        @servidor.tool(structured_output=True)
+        async def buscar_persona(nombre: str = "") -> dict[str, Any]:
+            """Explora la casa mirando con la cámara hasta encontrar a esa persona (una cara
+            aprendida) y va hacia ella; nombre vacío = cualquier persona. Lo maneja el PC, sin
+            gastar créditos; se detiene con detener() o explorar(false). Responde enseguida
+            con el estado; al encontrarla (o rendirse) el robot lo dice en voz alta solo."""
+            return await en_hilo(explorador.buscar, nombre or None)
 
     @servidor.tool(structured_output=True)
     async def posicion() -> dict[str, Any]:
@@ -271,9 +303,13 @@ def main() -> None:
     cfg = cargar_config()
     cuerpo = crear_cuerpo(os.environ.get("ROBOT_CUERPO", "ev3"), cfg)
     celular = _iniciar_celular(cfg)
+    from robot.explorar import Explorador
+    # Por stdio, stdout es del protocolo MCP: el registro va a stderr.
+    explorador = Explorador(cuerpo, cfg.explorar, registro=lambda t: print(t, file=sys.stderr))
     try:
-        crear_servidor(cuerpo, cfg.nombre, celular).run()
+        crear_servidor(cuerpo, cfg.nombre, celular, explorador=explorador).run()
     finally:
+        explorador.detener()
         cuerpo.cerrar()
         if celular is not None:
             celular.detener()

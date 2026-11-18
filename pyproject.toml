@@ -3,7 +3,46 @@ name = "cuerpo-para-claude"
 version = "0.1.0"
 description = "Un robot con Claude como cerebro: voz, cámara y movimiento."
 requires-python = ">=3.11"
-dependencies = ["hidapi", "pyserial", "mcp>=2"]
+dependencies = [
+    # Cerebro (Claude) y herramientas (MCP)
+    "anthropic>=2.3",
+    "mcp>=2",
+    # Cuerpo: EV3 por USB o Bluetooth (firmware de LEGO) y por WiFi (llaves y certificados)
+    "hidapi",
+    "pyserial",
+    "cryptography",
+    # Cara (iPhone): el código QR para abrir la página
+    "qrcode",
+    # Oír (Whisper) y hablar con voz natural (Piper), todo en el PC
+    "faster-whisper",
+    "numpy",
+    "piper-tts",
+    # Ver: caras conocidas y modo vigilante
+    "opencv-python-headless",
+    # Google: Gmail, Calendar, Tasks y Contactos
+    "google-api-python-client",
+    "google-auth-oauthlib",
+    # Música en YouTube
+    "yt-dlp",
+    "psutil",
+    # Solo Windows: volumen, voz del PC y WhatsApp de escritorio
+    "comtypes; sys_platform == 'win32'",
+    "pycaw; sys_platform == 'win32'",
+    "uiautomation; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+# Whisper en la tarjeta gráfica NVIDIA (mucho más rápido): cuBLAS y cuDNN
+gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12"]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+# Solo el código: datos/ y tests/ no son parte del paquete
+include = ["robot*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

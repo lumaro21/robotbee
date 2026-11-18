@@ -192,7 +192,7 @@ class CuerpoEV3Red(Cuerpo):
             "vigilar_tacto": True,
             "timeout_s": timeout,
         }
-        if frase and self.cfg.ev3.hablar:
+        if frase and self.cfg.ev3.hablar and not self.callado:
             datos["decir"] = frase  # lo dice la bocina del EV3 mientras se mueve
         if pantalla and self.cfg.ev3.pantalla:
             datos["pantalla"] = pantalla  # y lo muestra con una flecha en su pantalla

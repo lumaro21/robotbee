@@ -1,7 +1,7 @@
 """Comandos sencillos que el PC atiende solo, sin preguntarle a Claude (no gastan créditos).
 
-Música ("pon música de Soda Stereo", "siguiente", "sube el volumen"), la hora, la fecha y
-frases como "gracias". Solo frases claras: si hay duda, el pedido sigue a Claude como siempre.
+Música ("pon música de Soda Stereo", "siguiente", "sube el volumen"), la hora, la fecha,
+explorar ("explora la casa", "deja de explorar") y frases como "gracias". Solo frases claras: si hay duda, el pedido sigue a Claude como siempre.
 """
 from __future__ import annotations
 
@@ -39,6 +39,23 @@ _VOLUMEN = re.compile(r"^(?P<dir>sube|subele|baja|bajale)\s+(?:el\s+|un poco el\
 _HORA = re.compile(r"^(?:que hora es|me dices la hora|dime la hora|que horas son|la hora)$")
 _FECHA = re.compile(r"^(?:que dia es hoy|que fecha es hoy|que dia es|a cuanto estamos|que fecha es)$")
 _GRACIAS = re.compile(r"^(?:muchas\s+|mil\s+)?gracias(?:\s+por\s+todo)?$")
+_LUGAR = (r"(?:(?:la|el|mi|tu|toda la|todo el|por la|por el|por toda la|por todo el)\s+)?"
+          r"(?:casa|cuarto|habitacion|sala|apartamento|apto|lugar|piso|zona)")
+_EXPLORAR = re.compile(
+    r"^(?:por favor\s+)?(?:(?:ponte a|sal a|vamos a|vete a|ve a|puedes|quiero que)\s+)?"
+    r"(?:explora|explorar|explores|recorre|recorrer|recorras|pasea|pasear|pasees|"
+    r"anda|andar|andes|camina|caminar|camines|muevete|moverte|te muevas|da una vuelta|"
+    r"dar una vuelta|des una vuelta|date una vuelta|darte una vuelta)"
+    r"(?:\s+(?:tu\s+)?sol[oa])?(?:\s+(?:por\s+)?" + _LUGAR + r")?(?:\s+(?:tu\s+)?sol[oa])?"
+    r"(?:\s+por favor)?$")
+_DEJAR_EXPLORAR = re.compile(
+    r"^(?:ya\s+)?(?:deja de|para de|termina de|no sigas|ya no|basta de|suficiente de)\s+"
+    r"(?:explorar|explores|recorrer|recorras|pasear|pasees|andar|andes|caminar|camines|"
+    r"moverte|te muevas)(?:\s+(?:por\s+)?" + _LUGAR + r")?(?:\s+sol[oa])?(?:\s+por favor)?$")
+_BUSCAR = re.compile(
+    r"^(?:por favor\s+)?(?:(?:puedes|quiero que|ve a|anda a|vete a|sal a)\s+)?"
+    r"(?:busca|buscar|busques|buscame|encuentra|encontrar|encuentres|encuentrame)\s+a\s+"
+    r"(?P<quien>[a-z]+(?: [a-z]+)?)(?:\s+por favor)?$")
 _ADIOS = re.compile(r"^(?:adios|chao|hasta luego|nos vemos|hasta manana|buenas noches)$")
 
 FRASES_LOCALES = {
@@ -63,10 +80,20 @@ def _numero(palabra: str | None) -> int | None:
 
 def interpretar(texto: str) -> tuple[str, object] | None:
     """("musica", "soda stereo"), ("controlar", "siguiente"), ("volumen", ("+", None)),
-    ("hora", None), ("fecha", None), ("gracias", None), ("adios", None); o None (va a Claude)."""
+    ("hora", None), ("fecha", None), ("gracias", None), ("adios", None), ("explorar", None),
+    ("dejar_explorar", None), ("buscar", "lu"); o None (va a Claude)."""
     t = normalizar(texto)
     if not t:
         return None
+    if _DEJAR_EXPLORAR.match(t):
+        return "dejar_explorar", None
+    m = _BUSCAR.match(t)
+    if m:
+        return "buscar", m.group("quien")
+    if _EXPLORAR.match(t):
+        # "anda" o "camina" solos son ambiguos; con "solo" o un lugar sí es explorar
+        if not re.match(r"^(?:anda|andar|camina|caminar|muevete|moverte)$", t):
+            return "explorar", None
     for accion, patron in _CONTROLES.items():
         if patron.match(t):
             return "controlar", accion
@@ -110,8 +137,9 @@ def fecha_hablada(ahora: datetime) -> str:
 
 
 class ComandosLocales:
-    def __init__(self, musica=None, volumen=None, reloj=datetime.now) -> None:
+    def __init__(self, musica=None, volumen=None, reloj=datetime.now, explorador=None) -> None:
         self.musica = musica
+        self.explorador = explorador  # robot.explorar.Explorador
         # (leer, poner): funciones del volumen del PC; por defecto, las de robot.musica
         self._volumen = volumen
         self._reloj = reloj
@@ -124,7 +152,27 @@ class ComandosLocales:
         accion, dato = orden
         if accion in ("musica", "controlar", "volumen") and self.musica is None:
             return None
+        if accion in ("explorar", "dejar_explorar") and self.explorador is None:
+            return None
+        if accion == "buscar":
+            b = self.explorador
+            if b is None or not hasattr(b, "buscar"):
+                return None
+            if not b.es_cualquiera(dato) and b.conoce(dato) is None:
+                return None  # no es una cara que conozca: quizá es otra cosa, que lo vea Claude
         try:
+            if accion == "buscar":
+                b.buscar(dato)
+                quien = "a alguien" if b.objetivo is None else f"a {b.objetivo}"
+                return f"¡Voy a buscar {quien}! Dime «para» si quieres que me detenga."
+            if accion == "explorar":
+                if self.explorador.activo:
+                    return "Ya estoy explorando. Dime «para» cuando quieras que me detenga."
+                self.explorador.iniciar()
+                return "¡Me voy a explorar! Dime «para» cuando quieras que me detenga."
+            if accion == "dejar_explorar":
+                return ("Listo, dejo de explorar." if self.explorador.detener()
+                        else "No estaba explorando.")
             if accion == "hora":
                 return hora_hablada(self._reloj())
             if accion == "fecha":
@@ -149,7 +197,7 @@ class ComandosLocales:
                     nuevo = leer() + (n or 15) * (1 if signo == "+" else -1)
                 nuevo = poner(max(0, min(100, nuevo)))
                 return f"Volumen al {nuevo} por ciento."
-        except Exception as e:  # la música o el volumen fallaron: se dice qué pasó
+        except Exception as e:  # la música, el volumen o el cuerpo fallaron: se dice qué pasó
             return f"No pude hacerlo: {e}"
         return None
 

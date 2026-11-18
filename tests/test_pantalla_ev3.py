@@ -126,6 +126,21 @@ def test_si_el_servidor_se_reinicia_sigue_donde_iba(tmp_path):
     assert lanzados == []  # ya estaba abierta
 
 
+def test_textos_con_grados_y_tildes_en_un_ev3_sin_idioma(tmp_path, monkeypatch):
+    # El Python del EV3 no tiene idioma: si no se dice la codificación, abre en ASCII.
+    import builtins
+
+    def abrir_en_ascii(*args, **kwargs):
+        return builtins.open(*args, **{"encoding": "ascii", **kwargs})
+
+    monkeypatch.setattr(srv, "open", abrir_en_ascii, raising=False)
+    monkeypatch.setattr(dibujo, "open", abrir_en_ascii, raising=False)
+    p, _ = armar(tmp_path)
+    p.actualizar(encendida=True, texto="Giro 90°", icono="derecha")
+    p.actualizar(texto="Llegué a la habitación")
+    assert dibujo.leer_estado(p.ruta_estado)["texto"] == "Llegué a la habitación"
+
+
 def test_rechaza_emociones_e_iconos_raros(tmp_path):
     p, _ = armar(tmp_path)
     with pytest.raises(ValueError):

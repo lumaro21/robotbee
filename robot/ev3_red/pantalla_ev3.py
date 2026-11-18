@@ -25,7 +25,7 @@ NEGRO, BLANCO = "black", "white"
 
 def leer_estado(ruta=ESTADO):
     try:
-        with open(ruta) as f:
+        with open(ruta, encoding="utf-8") as f:  # el EV3 sin idioma leería en ASCII
             datos = json.load(f)
         return datos if isinstance(datos, dict) else {}
     except (IOError, OSError, ValueError):
