@@ -53,6 +53,12 @@ _DEJAR_EXPLORAR = re.compile(
     r"^(?:ya\s+)?(?:deja de|para de|termina de|no sigas|ya no|basta de|suficiente de)\s+"
     r"(?:explorar|explores|recorrer|recorras|pasear|pasees|andar|andes|caminar|camines|"
     r"moverte|te muevas)(?:\s+(?:por\s+)?" + _LUGAR + r")?(?:\s+sol[oa])?(?:\s+por favor)?$")
+_VOLVER = re.compile(
+    r"^(?:por favor\s+)?(?:(?:puedes|quiero que)\s+)?"
+    r"(?:vuelve|vuelvete|vuelvas|volver|regresa|regresate|regreses|regresar|devuelvete)"
+    r"(?:\s+(?:a casa|a tu casa|al inicio|al principio|al punto de partida|a la base|"
+    r"a donde empezaste|a donde saliste|de donde saliste|a donde estabas|a tu sitio|"
+    r"a tu lugar|al comienzo))?(?:\s+por favor)?$")
 _BUSCAR = re.compile(
     r"^(?:por favor\s+)?(?:(?:puedes|quiero que|ve a|anda a|vete a|sal a)\s+)?"
     r"(?:busca|buscar|busques|buscame|encuentra|encontrar|encuentres|encuentrame)\s+a\s+"
@@ -89,6 +95,8 @@ def interpretar(texto: str) -> tuple[str, object] | None:
         return None
     if _DEJAR_EXPLORAR.match(t):
         return "dejar_explorar", None
+    if _VOLVER.match(t):
+        return "volver", None
     orden_modelo = modelos.interpretar(t)
     if orden_modelo is not None:
         return orden_modelo
@@ -161,7 +169,7 @@ class ComandosLocales:
         accion, dato = orden
         if accion in ("musica", "controlar", "volumen") and self.musica is None:
             return None
-        if accion in ("explorar", "dejar_explorar") and self.explorador is None:
+        if accion in ("explorar", "dejar_explorar", "volver") and self.explorador is None:
             return None
         if accion in ("cambiar_modelo", "consultar_modelo"):
             return self._modelo(accion, dato)
@@ -181,6 +189,12 @@ class ComandosLocales:
                     return "Ya estoy explorando. Dime «para» cuando quieras que me detenga."
                 self.explorador.iniciar()
                 return "¡Me voy a explorar! Dime «para» cuando quieras que me detenga."
+            if accion == "volver":
+                from robot.explorar import LLEGADA_CM
+                if self.explorador.distancia_al_inicio() <= LLEGADA_CM:
+                    return "Ya estoy en el punto de partida."
+                self.explorador.volver()
+                return "¡Vuelvo al punto de partida! Dime «para» si quieres que me detenga."
             if accion == "dejar_explorar":
                 return ("Listo, dejo de explorar." if self.explorador.detener()
                         else "No estaba explorando.")

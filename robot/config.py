@@ -25,6 +25,12 @@ class ConfigEV3:
     distancia_entre_ruedas_cm: float = 12.0
     hablar: bool = True  # el EV3 dice por su bocina lo que hace ("Avanzo 20 centímetros")
     pantalla: bool = True  # ojos y lo que está haciendo en la pantalla del EV3
+    # Sensores opcionales (el puerto, "1" a "4"; vacío = no hay):
+    sensor_frente: str = ""  # cuál sensor de distancia mira al frente, si hay más de uno
+    sensor_izquierda: str = ""  # un sensor de distancia mirando a la izquierda
+    sensor_derecha: str = ""  # y otro mirando a la derecha
+    sensor_piso: str = ""  # un sensor de color mirando al piso, al frente: frena ante bordes
+    piso_minimo_pct: int = 3  # luz reflejada por debajo de esto = no hay piso (un borde)
 
 
 @dataclass

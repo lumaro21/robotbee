@@ -90,6 +90,14 @@ class Buscador(Explorador):
             self.cfg = self._cfg_explorar
         return super().iniciar()
 
+    def volver(self) -> dict:
+        if not self.activo or self.modo != "volver":
+            if self.activo:
+                self.detener()
+            self.buscando, self.objetivo, self.encontrado = False, None, None
+            self.cfg = self._cfg_explorar
+        return super().volver()
+
     def _preparar(self) -> None:
         if not self.buscando:
             return

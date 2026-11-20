@@ -173,6 +173,13 @@ def activar_arranque(cfg: Config) -> int:
     return r.returncode
 
 
+def version_local() -> str:
+    """La versión de servidor_ev3.py que hay en este PC (la que se instalaría)."""
+    import re
+    m = re.search(r'^VERSION = "([^"]+)"', SERVIDOR.read_text(encoding="utf-8"), re.M)
+    return m.group(1) if m else "?"
+
+
 def preparar(cfg: Config, avisar=print) -> int:
     """Para arrancar.ps1: deja el EV3 listo. 0 = listo, 3 = no está en la red."""
     certificado = CARPETA / "certificado.pem"
@@ -181,9 +188,17 @@ def preparar(cfg: Config, avisar=print) -> int:
         ip = descubrir.buscar_servidor(cfg.ev3.ip, cfg.ev3.puerto_red, certificado, avisar)
     if ip is not None:
         usar_ip(cfg, ip, avisar)
-        avisar(f"EV3 listo en {ip}.")
-        return 0
-    avisar("El servidor del EV3 no responde: intento instalarlo.")
+        try:
+            version = cliente(cfg).pedir("GET", "/estado").get("version")
+        except Exception:
+            version = None
+        if version == version_local():
+            avisar(f"EV3 listo en {ip}.")
+            return 0
+        avisar(f"El EV3 tiene una versión vieja del servidor ({version}, la nueva es "
+               f"{version_local()}): lo actualizo.")
+    else:
+        avisar("El servidor del EV3 no responde: intento instalarlo.")
     try:
         instalar(cfg, avisar)
     except ErrorInstalacion as e:

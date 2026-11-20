@@ -127,6 +127,13 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
             Devuelve si está explorando, cuánto ha recorrido y, si ya paró, por qué."""
             return await en_hilo(explorador.explorar, activar)
 
+    if explorador is not None:
+        @servidor.tool(structured_output=True)
+        async def volver_al_inicio() -> dict[str, Any]:
+            """Vuelve al punto donde arrancó el programa, esquivando obstáculos (si estaba
+            explorando, deja de explorar). Responde enseguida; al llegar lo dice en voz alta."""
+            return await en_hilo(explorador.volver)
+
     if explorador is not None and hasattr(explorador, "buscar"):
         @servidor.tool(structured_output=True)
         async def buscar_persona(nombre: str = "") -> dict[str, Any]:
