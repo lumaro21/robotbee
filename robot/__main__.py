@@ -12,6 +12,7 @@ import re
 import sys
 import threading
 import time
+from collections import deque
 from datetime import datetime
 
 from robot.celular import Celular
@@ -35,8 +36,13 @@ from robot.asistente import Asistente
 from robot.buscar import Buscador
 
 
+REGISTRO: deque[str] = deque(maxlen=200)  # las últimas líneas, para el panel
+
+
 def registro(texto: str) -> None:
-    print(f"[{datetime.now():%H:%M:%S}] {texto}", flush=True)
+    linea = f"[{datetime.now():%H:%M:%S}] {texto}"
+    REGISTRO.append(linea)
+    print(linea, flush=True)
 
 
 def main(argv=None) -> int:
@@ -186,6 +192,7 @@ def main(argv=None) -> int:
             registro(f"No encontré la clave de Anthropic (variable ANTHROPIC_API_KEY o el archivo "
                      f"{ARCHIVO_CLAVE}). Modo eco: repito lo que oigo.")
         cerebro = CerebroEco()
+        gasto = None
     else:
         gasto = Gasto()
         cerebro = Cerebro(servidor, cfg.nombre, cfg.voz.modelo_claude, cfg.voz.esfuerzo,
@@ -206,6 +213,24 @@ def main(argv=None) -> int:
     asistente = Asistente(cfg, cuerpo, celular, transcriptor, cerebro, registro, musica,
                           recordatorios, explorador)
     asistente.iniciar()
+    # La batería: avisa por voz al 20 % y al 10 % (y le da la última lectura al panel)
+    from robot.bateria import AvisoBateria
+    bateria = AvisoBateria(cuerpo, avisar, registro)
+    bateria.iniciar()
+    # El panel en el navegador de este PC
+    from robot.comandos import _guardar_modelo_en_config
+    from robot.panel import Panel
+    panel = Panel(cuerpo, cfg.nombre, explorador, cerebro, celular, bateria, asistente, gasto,
+                  leer_registro=lambda: list(REGISTRO), guardar_modelo=_guardar_modelo_en_config,
+                  puerto=cfg.puerto_panel)
+    try:
+        url_panel = panel.iniciar()
+        registro(f"Panel del robot: {url_panel}")
+        if cfg.abrir_panel:
+            import webbrowser
+            webbrowser.open(url_panel)
+    except OSError as e:
+        registro(f"Panel: no pude abrir el puerto {cfg.puerto_panel} ({e}).")
     recordatorios.iniciar()
     vigia.iniciar()
     cuerpo.encender_pantalla(True)
@@ -228,6 +253,8 @@ def main(argv=None) -> int:
         registro("Apagando...")
     finally:
         explorador.detener()
+        bateria.detener()
+        panel.detener()
         asistente.detener()
         recordatorios.detener()
         vigia.detener()

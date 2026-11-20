@@ -7,6 +7,10 @@ nombre = "RobotBee"
 # El robot frena solo si ve algo más cerca que esto (cm).
 distancia_seguridad_cm = 15
 
+# El panel del robot en el navegador de este PC: http://127.0.0.1:8766
+puerto_panel = 8766
+abrir_panel = false     # true = lo abre solo en el navegador al arrancar
+
 [ev3]
 # "red" = por WiFi, con ev3dev y nuestro servidor HTTPS dentro del EV3 (lo recomendado)
 # "usb" o "bluetooth" = firmware original de LEGO

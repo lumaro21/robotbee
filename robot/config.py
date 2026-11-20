@@ -141,6 +141,9 @@ class Config:
     distancia_seguridad_cm: float = 15.0
     # El robot ofrece sus herramientas a Claude Code en http://127.0.0.1:<puerto_mcp>/mcp
     puerto_mcp: int = 8765
+    # El panel del robot en el navegador de este PC: http://127.0.0.1:<puerto_panel>
+    puerto_panel: int = 8766
+    abrir_panel: bool = False  # true = lo abre solo en el navegador al arrancar
     ev3: ConfigEV3 = field(default_factory=ConfigEV3)
     celular: ConfigCelular = field(default_factory=ConfigCelular)
     voz: ConfigVoz = field(default_factory=ConfigVoz)

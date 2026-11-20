@@ -89,6 +89,22 @@ igual al reiniciar. "¿Qué modelo usas?" dice cuál tiene. Lo atiende el PC, si
 
 Al cambiar, empieza una conversación nueva.
 
+## El panel en el navegador
+
+Con el robot corriendo, abre **http://127.0.0.1:8766** en el navegador de este PC:
+
+- arriba, el estado: si el EV3 responde, la batería, si el iPhone está conectado, el modelo
+  de Claude y lo gastado hoy;
+- qué está haciendo (explorando, siguiéndote, yendo a la cocina...) y el mapa de la casa;
+- flechas para moverlo (también con el teclado) y un botón grande de **DETENER**
+  (o la barra espaciadora); botones para explorar, volver a casa e ir a un lugar;
+- una caja para escribirle como si le hablaras, y para cambiar el modelo;
+- el registro de lo que va pasando.
+
+Solo se abre en este PC. `abrir_panel = true` en `robot.toml` lo abre solo al arrancar.
+
+Además, el robot **avisa por voz** cuando la batería baja del 20 % y otra vez del 10 %.
+
 ## El EV3 por WiFi (ev3dev)
 
 El EV3 corre `robot/ev3_red/servidor_ev3.py`, un servidor HTTPS (Python 3.5, sin

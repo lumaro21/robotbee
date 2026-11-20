@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RobotBee · Panel</title>
+<style>
+/* Tablero del robot: franja de estado arriba; a la izquierda el mapa, a la derecha los mandos.
+   Fuentes del sistema: el panel funciona aunque no haya internet. */
+:root {
+  --bg: #f4f3ef; --surface: #ffffff; --ink: #1d1c19; --muted: #6b675d; --line: #e2ded3;
+  --honey: #c98a06; --honey-soft: #fbefd2; --ok: #2f7d4f; --warn: #b8741a; --bad: #b8321c;
+  --stop: #c62d1f; --stop-ink: #ffffff; --map-bg: #23211c; --map-ink: #efe6cf;
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17160f; --surface: #211f18; --ink: #efe9da; --muted: #a59d89; --line: #37342b;
+    --honey: #f0b43c; --honey-soft: #3a2e12; --ok: #6cc28d; --warn: #f0a85a; --bad: #f07a62;
+    --stop: #d8402f; --map-bg: #0f0e0a; --map-ink: #efe6cf; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.fila { max-width: 1240px; margin: 0 auto; padding: 12px max(16px, env(safe-area-inset-left)); }
+.cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.marca { font-weight: 700; font-size: 1.2rem; display: flex; gap: 10px; align-items: center; }
+.marca svg { width: 24px; height: 24px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+        background: var(--bg); border: 1px solid var(--line); font-size: 0.86rem; white-space: nowrap; }
+.punto { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ok .punto { background: var(--ok); } .warn .punto { background: var(--warn); } .bad .punto { background: var(--bad); }
+.cifra { font-variant-numeric: tabular-nums; font-weight: 600; }
+main { max-width: 1240px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-left)) 40px;
+       display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 18px; }
+.caja { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px;
+        display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+h2 { margin: 0; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.actividad { font-size: 1.05rem; font-weight: 600; }
+.actividad small { display: block; font-weight: 400; color: var(--muted); font-size: 0.88rem; }
+pre.mapa { margin: 0; background: var(--map-bg); color: var(--map-ink); border-radius: 8px; padding: 12px;
+           font: 13px/1.15 var(--mono); overflow: auto; min-height: 220px; white-space: pre; }
+.col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.mandos { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px); gap: 6px; justify-content: center; }
+button, select, input { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; cursor: pointer; padding: 8px 12px; }
+button:hover { border-color: var(--honey); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--honey); outline-offset: 2px; }
+button:disabled { opacity: 0.5; cursor: default; }
+.flecha { font-size: 1.3rem; }
+.alto { grid-column: 2; grid-row: 2; background: var(--stop); color: var(--stop-ink); border-color: var(--stop); font-weight: 700; font-size: 0.8rem; }
+.botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.linea { display: flex; gap: 8px; }
+.linea > * { min-width: 0; }
+.linea input, .linea select { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.aviso { font-size: 0.9rem; min-height: 1.4em; }
+.aviso.error { color: var(--bad); }
+.registro { margin: 0; padding: 0; list-style: none; font: 12.5px/1.45 var(--mono); max-height: 260px; overflow: auto;
+            display: flex; flex-direction: column-reverse; gap: 2px; color: var(--muted); }
+.registro li { overflow-wrap: anywhere; }
+.ayuda { font-size: 0.82rem; color: var(--muted); margin: 0; }
+kbd { font: 0.8rem var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { button { transition: border-color .15s; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="fila cabeza">
+    <div class="marca">
+      <svg viewBox="0 0 26 26" aria-hidden="true"><polygon points="13,1 24,7 24,19 13,25 2,19 2,7" fill="var(--honey)"/><polygon points="13,7 18.5,10 18.5,16 13,19 7.5,16 7.5,10" fill="var(--surface)"/></svg>
+      <span id="nombre">RobotBee</span>
+    </div>
+    <div class="chips" id="chips"><span class="chip"><span class="punto"></span>Conectando…</span></div>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <section class="caja">
+      <h2>Qué está haciendo</h2>
+      <div class="actividad" id="actividad">—</div>
+    </section>
+    <section class="caja">
+      <h2>Mapa de la casa</h2>
+      <pre class="mapa" id="mapa">Cargando…</pre>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="caja">
+      <h2>Mover</h2>
+      <div class="mandos">
+        <button class="flecha" style="grid-column:2;grid-row:1" data-que="avanzar" title="Avanzar 20 cm (flecha arriba)" aria-label="Avanzar">▲</button>
+        <button class="flecha" style="grid-column:1;grid-row:2" data-que="izquierda" title="Girar a la izquierda (flecha izquierda)" aria-label="Girar a la izquierda">◀</button>
+        <button class="alto" data-que="detener" title="Detener todo (barra espaciadora)">DETENER</button>
+        <button class="flecha" style="grid-column:3;grid-row:2" data-que="derecha" title="Girar a la derecha (flecha derecha)" aria-label="Girar a la derecha">▶</button>
+        <button class="flecha" style="grid-column:2;grid-row:3" data-que="retroceder" title="Retroceder 20 cm (flecha abajo)" aria-label="Retroceder">▼</button>
+      </div>
+      <p class="ayuda">Teclado: <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> para mover, <kbd>Espacio</kbd> para detener.</p>
+      <div class="botones">
+        <button data-que="explorar">Explorar</button>
+        <button data-que="volver">Volver a casa</button>
+      </div>
+      <div class="linea">
+        <select id="lugar" aria-label="Lugar"><option value="">Ir a… (todavía no conoce lugares)</option></select>
+        <button id="ir">Ir</button>
+      </div>
+    </section>
+
+    <section class="caja">
+      <h2>Decirle algo</h2>
+      <form class="linea" id="decir">
+        <input id="texto" placeholder="Por ejemplo: ¿qué hay en mi agenda hoy?" autocomplete="off">
+        <button>Enviar</button>
+      </form>
+      <p class="ayuda">Lo atiende como si se lo dijeras en voz alta; responde por el iPhone.</p>
+      <div class="linea">
+        <select id="modelo" aria-label="Modelo de Claude"></select>
+        <button id="cambiar">Usar</button>
+      </div>
+      <div class="aviso" id="aviso" role="status"></div>
+    </section>
+
+    <section class="caja">
+      <h2>Registro</h2>
+      <ul class="registro" id="registro"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ultimo = null;
+
+  function chip(texto, clase, titulo) {
+    var c = document.createElement("span");
+    c.className = "chip " + (clase || "");
+    if (titulo) c.title = titulo;
+    var p = document.createElement("span"); p.className = "punto";
+    c.appendChild(p); c.appendChild(document.createTextNode(texto));
+    return c;
+  }
+
+  function avisar(texto, error) {
+    var a = $("aviso"); a.textContent = texto || ""; a.className = "aviso" + (error ? " error" : "");
+  }
+
+  function pedir(datos) {
+    avisar("…");
+    return fetch("/api/accion", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Panel": "1" },
+      body: JSON.stringify(datos)
+    }).then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (par) {
+        var ok = par[0], j = par[1];
+        if (!ok) { avisar(j.error || "No se pudo.", true); return; }
+        var r = j.ok;
+        if (r && typeof r === "object" && "motivo" in r) {
+          avisar(r.completado ? "Listo." : "Se detuvo: " + r.motivo, !r.completado);
+        } else if (r && typeof r === "object" && "modo" in r) {
+          avisar("Empezó: " + r.modo + ".");
+        } else { avisar(typeof r === "string" ? r : "Listo."); }
+        refrescar();
+      }).catch(function () { avisar("El robot no responde. ¿Sigue abierto el programa?", true); });
+  }
+
+  var acciones = {
+    avanzar: { que: "avanzar" }, retroceder: { que: "retroceder" },
+    izquierda: { que: "girar", grados: -45 }, derecha: { que: "girar", grados: 45 },
+    detener: { que: "detener" }, explorar: { que: "explorar" }, volver: { que: "volver" }
+  };
+  document.querySelectorAll("button[data-que]").forEach(function (b) {
+    b.addEventListener("click", function () { pedir(acciones[b.dataset.que]); });
+  });
+  $("ir").addEventListener("click", function () {
+    var lugar = $("lugar").value;
+    if (lugar) pedir({ que: "ir", lugar: lugar }); else avisar("Elige un lugar.", true);
+  });
+  $("decir").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = $("texto").value.trim();
+    if (!t) return;
+    pedir({ que: "decir", texto: t }); $("texto").value = "";
+  });
+  $("cambiar").addEventListener("click", function () { pedir({ que: "modelo", modelo: $("modelo").value }); });
+  document.addEventListener("keydown", function (e) {
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+    var teclas = { ArrowUp: "avanzar", ArrowDown: "retroceder", ArrowLeft: "izquierda", ArrowRight: "derecha", " ": "detener" };
+    if (teclas[e.key]) { e.preventDefault(); pedir(acciones[teclas[e.key]]); }
+  });
+
+  function pintar(e) {
+    $("nombre").textContent = e.nombre || "Robot";
+    document.title = (e.nombre || "Robot") + " · Panel";
+    var chips = $("chips"); chips.textContent = "";
+    if (e.cuerpo_error) chips.appendChild(chip("Cuerpo sin respuesta", "bad", e.cuerpo_error));
+    else chips.appendChild(chip(e.cuerpo === "simulado" ? "Cuerpo simulado" : "EV3 conectado", "ok"));
+    if (e.bateria_pct != null) {
+      var b = e.bateria_pct, clase = b < 10 ? "bad" : b < 20 ? "warn" : "ok";
+      chips.appendChild(chip("Batería " + b + " %" + (e.bateria_v ? " · " + e.bateria_v + " V" : ""), clase));
+    }
+    if (e.iphone) chips.appendChild(chip(e.iphone.conectado ? (e.iphone.en_pausa ? "iPhone en pausa" : "iPhone conectado") : "iPhone sin conectar",
+                                         e.iphone.conectado ? (e.iphone.en_pausa ? "warn" : "ok") : "warn"));
+    chips.appendChild(e.modelo ? chip(e.modelo.nombre, "ok") : chip("Sin clave: modo eco", "warn"));
+    if (e.gasto_hoy) chips.appendChild(chip("Hoy $" + e.gasto_hoy.usd.toFixed(2) + " · " + e.gasto_hoy.respuestas + " respuestas"));
+
+    var a = e.actividad, act = $("actividad"); act.textContent = "";
+    if (a && a.explorando) {
+      act.appendChild(document.createTextNode(a.modo.charAt(0).toUpperCase() + a.modo.slice(1)));
+      var s = document.createElement("small");
+      s.textContent = a.pasos + " pasos · " + a.recorrido_cm + " cm · " + a.minutos + " min";
+      act.appendChild(s);
+    } else {
+      act.appendChild(document.createTextNode("Quieto, esperando órdenes"));
+      if (a && a.por_que_paro) {
+        var s2 = document.createElement("small"); s2.textContent = "Lo último: paró porque " + a.por_que_paro + "."; act.appendChild(s2);
+      }
+    }
+    $("mapa").textContent = e.mapa || "Sin mapa todavía.";
+
+    var sel = $("lugar"), elegido = sel.value, clave = (e.lugares || []).join("|");
+    if (sel.dataset.clave !== clave) {
+      sel.dataset.clave = clave; sel.textContent = "";
+      var vacio = document.createElement("option"); vacio.value = "";
+      vacio.textContent = e.lugares.length ? "Ir a…" : "Ir a… (todavía no conoce lugares)";
+      sel.appendChild(vacio);
+      e.lugares.forEach(function (l) { var o = document.createElement("option"); o.value = l; o.textContent = l; sel.appendChild(o); });
+      sel.value = elegido;
+    }
+    var ms = $("modelo");
+    if (!ms.options.length) {
+      e.modelos.forEach(function (m) { var o = document.createElement("option"); o.value = m.id; o.textContent = m.nombre + " — " + m.nota; ms.appendChild(o); });
+    }
+    if (e.modelo && document.activeElement !== ms) ms.value = e.modelo.id;
+    $("cambiar").disabled = !e.modelo;
+
+    var reg = $("registro"); reg.textContent = "";
+    (e.registro || []).slice().reverse().forEach(function (l) { var li = document.createElement("li"); li.textContent = l; reg.appendChild(li); });
+  }
+
+  function refrescar() {
+    return fetch("/api/estado").then(function (r) { return r.json(); }).then(function (e) { ultimo = e; pintar(e); })
+      .catch(function () {
+        var chips = $("chips"); chips.textContent = "";
+        chips.appendChild(chip("El programa del robot no responde", "bad"));
+      });
+  }
+  refrescar();
+  setInterval(refrescar, 2000);
+})();
+</script>
+</body>
+</html>
