@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import threading
+import time
 
 from robot.config import Config
 from robot.cuerpo.base import (
@@ -17,6 +18,7 @@ from robot.ev3_red.cliente import ClienteEV3, ErrorEV3Red
 from robot.ev3_red.llaves import CARPETA, asegurar_codigo
 
 GRADOS_POR_SEG_AL_100 = 1000  # velocidad máxima aproximada de un motor grande
+REBUSCAR_CADA_S = 20  # si el EV3 no contesta, buscarlo en la red como mucho cada tanto
 
 
 def _limitar(v: float, minimo: int, maximo: int) -> int:
@@ -60,6 +62,10 @@ class CuerpoEV3Red(Cuerpo):
             raise ValueError("motor_izquierdo y motor_derecho deben ser puertos distintos")
         self._signo = -1 if e.invertir_motores else 1
         self._cliente = cliente
+        self._cliente_propio = cliente is None  # en las pruebas el cliente viene armado
+        self._buscando = threading.Lock()
+        self._ultima_busqueda = -REBUSCAR_CADA_S
+        self.registro = print
         self.odometria = Odometria()
         # La pantalla se actualiza en otro hilo: nunca hace esperar al robot.
         self._pantalla_pendiente: dict = {}
@@ -86,8 +92,49 @@ class CuerpoEV3Red(Cuerpo):
         except ErrorEV3Red as ex:
             raise ErrorRobot(f"El EV3 dijo: {ex}") from ex
         except ConnectionError as ex:
+            ip_vieja = self.cfg.ev3.ip
+            if self._reubicar():
+                if not reintentar:  # un movimiento no se repite solo: podría hacerse dos veces
+                    raise ErrorRobot(f"El EV3 cambió de IP ({ip_vieja} → {self.cfg.ev3.ip}) y ya "
+                                     "me reconecté. Repite la orden.") from ex
+                try:
+                    return self._c().pedir(metodo, ruta, datos, timeout_s, reintentar)
+                except ErrorEV3Red as ex2:
+                    raise ErrorRobot(f"El EV3 dijo: {ex2}") from ex2
+                except ConnectionError:
+                    pass
             raise ErrorRobot(f"No pude hablar con el EV3 ({self.cfg.ev3.ip}). ¿Está encendido, "
                              f"en el WiFi y con su servidor corriendo? Detalle: {ex}") from ex
+
+    def _reubicar(self) -> bool:
+        """El EV3 no contesta: lo busca en la red (quizá cambió de IP). True si lo encontró
+        en otra dirección y ya quedó listo para seguir."""
+        if not self._cliente_propio:
+            return False
+        with self._buscando:
+            if time.monotonic() - self._ultima_busqueda < REBUSCAR_CADA_S:
+                return False
+            self._ultima_busqueda = time.monotonic()
+            from robot.ev3_red import descubrir
+            certificado = CARPETA / "certificado.pem"
+            if not certificado.exists():
+                return False
+            # Sin la IP vieja: acaba de fallar ahí
+            ip = descubrir.buscar_servidor("", self.cfg.ev3.puerto_red, certificado,
+                                           registro=lambda *_: None)
+            if ip is None or ip == self.cfg.ev3.ip:
+                return False
+            self.registro(f"El EV3 apareció en {ip} (antes {self.cfg.ev3.ip}): me reconecto.")
+            self.cfg.ev3.ip = ip
+            try:
+                from robot.config import guardar_valor
+                guardar_valor("ev3", "ip", ip)
+            except OSError:
+                pass
+            viejo, self._cliente = self._cliente, None
+            if viejo is not None:
+                viejo.cerrar()
+            return True
 
     def cerrar(self) -> None:
         with self._pantalla_cambio:

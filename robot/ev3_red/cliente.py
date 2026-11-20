@@ -1,6 +1,7 @@
 """Cliente HTTPS para el servidor del EV3.
 
-- Solo confía en el certificado de NUESTRO EV3 (no en cualquiera).
+- Solo confía en el certificado de NUESTRO EV3 (no en cualquiera). No mira la IP: solo
+  nuestro EV3 tiene la clave de ese certificado, así que sigue valiendo si la IP cambia.
 - Reusa conexiones abiertas: en el EV3 cada saludo TLS tarda.
 - Varias conexiones a la vez, para que "detener" llegue aunque haya un movimiento en curso.
 """
@@ -22,11 +23,18 @@ class ErrorEV3Red(Exception):
         self.estado = estado
 
 
+def contexto_ev3(certificado: Path) -> ssl.SSLContext:
+    """TLS que solo acepta el certificado de nuestro EV3, esté en la IP que esté."""
+    contexto = ssl.create_default_context(cafile=str(certificado))  # solo este, no los del sistema
+    contexto.check_hostname = False  # la IP cambia con la red; la identidad la da el certificado
+    return contexto
+
+
 class ClienteEV3:
     def __init__(self, ip: str, puerto: int, certificado: Path, codigo: str,
                  timeout_s: float = 20) -> None:
         self.ip, self.puerto, self.timeout_s = ip, puerto, timeout_s
-        self._contexto = ssl.create_default_context(cafile=str(certificado))
+        self._contexto = contexto_ev3(certificado)
         self._cabeceras = {"Authorization": f"Bearer {codigo}",
                            "Content-Type": "application/json"}
         self._libres: list[tuple[http.client.HTTPSConnection, float]] = []

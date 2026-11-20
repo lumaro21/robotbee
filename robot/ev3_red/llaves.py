@@ -43,6 +43,12 @@ def asegurar_codigo() -> str:
     return codigo
 
 
-def asegurar_certificado_ev3(ip: str) -> tuple[Path, Path]:
-    """Certificado HTTPS para el EV3. El PC solo confía en este certificado."""
+def asegurar_certificado_ev3(ip: str = "127.0.0.1") -> tuple[Path, Path]:
+    """Certificado HTTPS para el EV3. El PC solo confía en este certificado.
+
+    Se crea una sola vez y no se rehace si cambia la IP: el PC lo reconoce por su clave,
+    no por la dirección (ver cliente.contexto_ev3)."""
+    cert, clave = CARPETA / "certificado.pem", CARPETA / "clave.pem"
+    if cert.exists() and clave.exists():
+        return cert, clave
     return asegurar_certificado(CARPETA, ip)

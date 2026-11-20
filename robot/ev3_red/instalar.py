@@ -5,6 +5,11 @@
                                        # (pide la contraseña del EV3 para sudo)
     python -m robot.ev3_red estado     # ¿responde? ¿qué tiene conectado?
     python -m robot.ev3_red registro   # últimas líneas del registro del servidor en el EV3
+    python -m robot.ev3_red buscar     # encuentra el EV3 en la red y guarda su IP
+    python -m robot.ev3_red preparar   # lo busca y, si su servidor no responde, lo instala
+
+Si el EV3 cambió de IP (otra red), instalar y preparar lo buscan solos y guardan la IP
+nueva en robot.toml: ya no hace falta cambiarla a mano.
 """
 from __future__ import annotations
 
@@ -13,7 +18,8 @@ import sys
 import time
 from pathlib import Path
 
-from robot.config import Config
+from robot.config import Config, guardar_valor
+from robot.ev3_red import descubrir
 from robot.ev3_red.cliente import ClienteEV3
 from robot.ev3_red.llaves import (
     CARPETA, HOSTS_CONOCIDOS, asegurar_certificado_ev3, asegurar_codigo, asegurar_llave_ssh,
@@ -80,9 +86,41 @@ def esperar_servidor(cfg: Config, segundos: float = 45) -> dict:
     raise ErrorInstalacion(f"El servidor no respondió en {segundos:.0f} s: {ultimo_error}")
 
 
+def usar_ip(cfg: Config, ip: str, avisar=print) -> None:
+    """Si el EV3 apareció en otra IP, la usa y la guarda en robot.toml."""
+    if ip == cfg.ev3.ip:
+        return
+    avisar(f"El EV3 está ahora en {ip} (antes {cfg.ev3.ip or 'sin IP'}): lo guardo en robot.toml.")
+    cfg.ev3.ip = ip
+    try:
+        guardar_valor("ev3", "ip", ip)
+    except OSError as e:
+        avisar(f"   No pude guardarla en robot.toml ({e}); cámbiala a mano.")
+
+
+def buscar(cfg: Config, avisar=print, por_ssh: bool = True) -> str | None:
+    """Encuentra el EV3: primero su servidor HTTPS y, si no corre, por SSH. Guarda la IP."""
+    certificado = CARPETA / "certificado.pem"
+    ip = None
+    if certificado.exists():
+        ip = descubrir.buscar_servidor(cfg.ev3.ip, cfg.ev3.puerto_red, certificado, avisar)
+    if ip is None and por_ssh:
+        ip = descubrir.buscar_por_ssh(cfg.ev3.ip, cfg.ev3.usuario_ssh, _opciones_ssh(), avisar)
+    if ip is not None:
+        usar_ip(cfg, ip, avisar)
+    return ip
+
+
 def instalar(cfg: Config, avisar=print) -> dict:
-    if not cfg.ev3.ip:
-        raise ErrorInstalacion("Falta la IP del EV3 en robot.toml ([ev3] ip = ...)")
+    if not cfg.ev3.ip or not descubrir.puerto_abierto(cfg.ev3.ip, 22, espera_s=3):
+        avisar(f"No encuentro el EV3 en {cfg.ev3.ip or '(sin IP)'}: lo busco en la red...")
+        # Sin la IP vieja: ya sabemos que ahí no contesta
+        ip = descubrir.buscar_por_ssh("", cfg.ev3.usuario_ssh, _opciones_ssh(), avisar)
+        if ip is None:
+            raise ErrorInstalacion(
+                "No encontré el EV3 en la red. ¿Está encendido y conectado a la misma WiFi "
+                "o hotspot que este PC? Recién encendido tarda unos 2 minutos en conectarse.")
+        usar_ip(cfg, ip, avisar)
     avisar(f"1. Entrando al EV3 ({cfg.ev3.usuario_ssh}@{cfg.ev3.ip}) con la llave...")
     try:
         sistema = ssh(cfg, "python3 --version; uname -r; command -v crontab || true")
@@ -92,7 +130,7 @@ def instalar(cfg: Config, avisar=print) -> dict:
             f"(te pide la contraseña del EV3 una vez).\n{e}") from e
     avisar("   " + " | ".join(sistema.splitlines()))
     avisar("2. Preparando certificado HTTPS y código de acceso...")
-    certificado, clave = asegurar_certificado_ev3(cfg.ev3.ip)
+    certificado, clave = asegurar_certificado_ev3(cfg.ev3.ip)  # el mismo de siempre
     codigo = CARPETA / "codigo.txt"
     asegurar_codigo()
     avisar("3. Copiando el servidor al EV3...")
@@ -135,6 +173,25 @@ def activar_arranque(cfg: Config) -> int:
     return r.returncode
 
 
+def preparar(cfg: Config, avisar=print) -> int:
+    """Para arrancar.ps1: deja el EV3 listo. 0 = listo, 3 = no está en la red."""
+    certificado = CARPETA / "certificado.pem"
+    ip = None
+    if certificado.exists():
+        ip = descubrir.buscar_servidor(cfg.ev3.ip, cfg.ev3.puerto_red, certificado, avisar)
+    if ip is not None:
+        usar_ip(cfg, ip, avisar)
+        avisar(f"EV3 listo en {ip}.")
+        return 0
+    avisar("El servidor del EV3 no responde: intento instalarlo.")
+    try:
+        instalar(cfg, avisar)
+    except ErrorInstalacion as e:
+        avisar(f"Error: {e}")
+        return 3
+    return 0
+
+
 def main(argv=None) -> int:
     from robot.config import cargar_config
     orden = (argv or sys.argv[1:] or ["instalar"])[0]
@@ -148,6 +205,14 @@ def main(argv=None) -> int:
             print(esperar_servidor(cfg, segundos=5))
         elif orden == "registro":
             print(ssh(cfg, f"tail -n 30 ~/{CARPETA_REMOTA}/servidor.log"))
+        elif orden == "buscar":
+            ip = buscar(cfg)
+            if ip is None:
+                print("No encontré el EV3 en la red. ¿Está encendido y en la misma WiFi?")
+                return 1
+            print(f"El EV3 está en {ip}.")
+        elif orden == "preparar":
+            return preparar(cfg)
         else:
             print(__doc__)
             return 2
