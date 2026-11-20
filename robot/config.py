@@ -127,6 +127,15 @@ class ConfigBuscar:
 
 
 @dataclass
+class ConfigMapa:
+    # El robot aprende el mapa de la casa al moverse y lo guarda en datos/mapa_casa.json.
+    # Para que sirva de un día para otro, enciéndelo siempre en el mismo sitio (su base) y
+    # mirando hacia el mismo lado.
+    activado: bool = True
+    celda_cm: float = 10.0
+
+
+@dataclass
 class Config:
     nombre: str = "Robot"
     distancia_seguridad_cm: float = 15.0
@@ -142,6 +151,7 @@ class Config:
     caras: ConfigCaras = field(default_factory=ConfigCaras)
     explorar: ConfigExplorar = field(default_factory=ConfigExplorar)
     buscar: ConfigBuscar = field(default_factory=ConfigBuscar)
+    mapa: ConfigMapa = field(default_factory=ConfigMapa)
 
 
 def _armar(clase, datos: dict):
@@ -195,7 +205,8 @@ def cargar_config(ruta: Path = ARCHIVO) -> Config:
     caras = _armar(ConfigCaras, datos.pop("caras", {}))
     explorar = _armar(ConfigExplorar, datos.pop("explorar", {}))
     buscar = _armar(ConfigBuscar, datos.pop("buscar", {}))
+    mapa = _armar(ConfigMapa, datos.pop("mapa", {}))
     return _armar(Config, {**datos, "ev3": ev3, "celular": celular, "voz": voz,
                            "whatsapp": whatsapp, "musica": musica, "busqueda": busqueda,
                            "vigilante": vigilante, "caras": caras, "explorar": explorar,
-                           "buscar": buscar})
+                           "buscar": buscar, "mapa": mapa})

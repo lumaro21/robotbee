@@ -52,6 +52,17 @@ def main(argv=None) -> int:
     if a.whisper:
         cfg.voz.modelo_whisper = a.whisper
     cuerpo = crear_cuerpo(a.cuerpo, cfg)
+    if cfg.mapa.activado:  # cada movimiento le enseña algo al mapa de la casa
+        from robot.mapa_casa import ARCHIVO, CuerpoConMapa, MapaCasa
+        # El simulado tiene su propia casa: que no mezcle su mapa con el de la casa de verdad
+        archivo = ARCHIVO if a.cuerpo == "ev3" else ARCHIVO.with_name("mapa_simulado.json")
+        mapa_casa = MapaCasa(archivo, cfg.mapa.celda_cm)
+        cuerpo = CuerpoConMapa(cuerpo, mapa_casa)
+        registro(f"Mapa de la casa: {len(mapa_casa.libre)} cuadritos conocidos, "
+                 f"{len(mapa_casa.lugares)} lugares"
+                 + (f" ({', '.join(sorted({l['lugar'] for l in mapa_casa.lugares}))})"
+                    if mapa_casa.lugares else "")
+                 + ". Enciéndeme siempre en mi base, mirando al mismo lado.")
     celular = Celular(cfg.celular, nombre=cfg.nombre)
     try:
         url = celular.iniciar()

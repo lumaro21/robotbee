@@ -168,6 +168,24 @@ parte de la casa está (cocina, sala, pasillo...), con su posición. Cuesta una 
 centavo por foto (`reconocer_lugares_cada_pasos` en `[explorar]`; 0 = apagado). Claude
 lo consulta con la herramienta `lugares_vistos`.
 
+### El mapa de la casa y «ve a la cocina»
+
+Mientras se mueve (explorando, siguiéndote, buscando o con órdenes a mano), el robot anota
+en cuadritos de 10 cm lo que está libre, los obstáculos y los bordes, y lo guarda en
+`datos\mapa_casa.json` junto con los lugares que reconoció (cocina, sala...).
+
+- "Hey RobotBee, **ve a la cocina**" (o "llévame al baño"): calcula la ruta más corta por
+  lo que conoce, rodeando lo ocupado y sin pasar nunca por un borde. Si encuentra algo
+  nuevo en el camino, lo anota y calcula otra ruta.
+- "**Olvida el mapa**" lo borra (por ejemplo, si moviste los muebles o cambiaste la base).
+- Claude ve el mapa con la herramienta `mapa` y va a un lugar con `ir_a`.
+
+**Importante:** el robot mide su posición desde donde arranca el programa. Para que el
+mapa sirva de un día para otro, enciéndelo siempre en el mismo sitio (su **base**) y
+mirando hacia el mismo lado. Las cuentas de lo que se mueve acumulan error en recorridos
+largos; el sensor de distancia sigue frenándolo ante lo que el mapa no sabe. El simulado
+guarda su mapa aparte (`datos\mapa_simulado.json`).
+
 ### Buscar a alguien
 
 "Hey RobotBee, busca a Lu" (una cara que ya aprendió) o "busca a alguien". Explora igual,

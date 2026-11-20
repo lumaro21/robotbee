@@ -11,6 +11,7 @@ import unicodedata
 from datetime import datetime
 
 from robot import frases, modelos
+from robot.cuerpo.base import ErrorRobot
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -66,6 +67,13 @@ _SEGUIRME = re.compile(
 _SEGUIR_A = re.compile(
     r"^(?:por favor\s+)?(?:sigue a|sigas a|seguir a|acompana a|acompanes a)\s+"
     r"(?P<quien>[a-z]+(?: [a-z]+)?)(?:\s+por favor)?$")
+_IR = re.compile(
+    r"^(?:por favor\s+)?(?:(?:puedes|quiero que)\s+)?"
+    r"(?:ve|vete|anda|andate|vayas|ir|llevame|lleveme|camina|dirigete|vamos)\s+"
+    r"(?:a|al|hasta|hasta el|hasta la|para|pa)\s+(?:(?:la|el|los|las|mi|tu)\s+)?"
+    r"(?P<lugar>[a-z]+)(?:\s+por favor)?$")
+_OLVIDAR_MAPA = re.compile(
+    r"^(?:olvida|borra|olvidate de|borra todo)\s+(?:el|tu)\s+mapa(?:\s+de\s+la\s+casa)?$")
 _BUSCAR = re.compile(
     r"^(?:por favor\s+)?(?:(?:puedes|quiero que|ve a|anda a|vete a|sal a)\s+)?"
     r"(?:busca|buscar|busques|buscame|encuentra|encontrar|encuentres|encuentrame)\s+a\s+"
@@ -104,6 +112,14 @@ def interpretar(texto: str) -> tuple[str, object] | None:
         return "dejar_explorar", None
     if _VOLVER.match(t):
         return "volver", None
+    m = _IR.match(t)
+    if m:
+        from robot.vision.lugares import interpretar as lugar_de
+        lugar = lugar_de(m.group("lugar"))
+        if lugar is not None:
+            return "ir", lugar
+    if _OLVIDAR_MAPA.match(t):
+        return "olvidar_mapa", None
     orden_modelo = modelos.interpretar(t)
     if orden_modelo is not None:
         return orden_modelo
@@ -181,7 +197,8 @@ class ComandosLocales:
         accion, dato = orden
         if accion in ("musica", "controlar", "volumen") and self.musica is None:
             return None
-        if accion in ("explorar", "dejar_explorar", "volver") and self.explorador is None:
+        if accion in ("explorar", "dejar_explorar", "volver", "ir", "olvidar_mapa") \
+                and self.explorador is None:
             return None
         if accion in ("cambiar_modelo", "consultar_modelo"):
             return self._modelo(accion, dato)
@@ -208,6 +225,19 @@ class ComandosLocales:
                     return "Ya estoy explorando. Dime «para» cuando quieras que me detenga."
                 self.explorador.iniciar()
                 return "¡Me voy a explorar! Dime «para» cuando quieras que me detenga."
+            if accion == "ir":
+                try:
+                    self.explorador.ir_a(dato)
+                except ErrorRobot as e:
+                    return str(e)
+                from robot.vision.lugares import a_lugar
+                return f"¡Voy {a_lugar(dato)}! Dime «para» si quieres que me detenga."
+            if accion == "olvidar_mapa":
+                mapa = getattr(self.explorador.cuerpo, "mapa_casa", None)
+                if mapa is None:
+                    return "No tengo mapa de la casa."
+                mapa.borrar()
+                return "Listo, olvidé el mapa de la casa. Lo vuelvo a aprender al moverme."
             if accion == "volver":
                 from robot.explorar import LLEGADA_CM
                 if self.explorador.distancia_al_inicio() <= LLEGADA_CM:
@@ -218,7 +248,7 @@ class ComandosLocales:
                 modo = getattr(self.explorador, "modo", "explorar")
                 if not self.explorador.detener():
                     return "No estaba explorando."
-                return {"seguir": "Listo, dejo de seguirte.",
+                return {"seguir": "Listo, dejo de seguirte.", "ir": "Listo, me quedo aquí.",
                         "volver": "Listo, me quedo aquí."}.get(modo, "Listo, dejo de explorar.")
             if accion == "hora":
                 return hora_hablada(self._reloj())

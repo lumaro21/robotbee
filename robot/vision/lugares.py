@@ -12,11 +12,22 @@ from robot.comandos import normalizar
 
 LUGARES = ("cocina", "sala", "comedor", "habitación", "baño", "pasillo", "oficina",
            "entrada", "balcón", "patio", "garaje", "escalera", "lavandería")
+MASCULINOS = {"comedor", "baño", "pasillo", "balcón", "patio", "garaje"}
 MODELO = "claude-haiku-5-5"
 PREGUNTA = (
     "Esta foto la tomó un robot pequeño que anda por el piso de una casa. ¿En qué parte de "
     "la casa está? Responde solo con una de estas palabras: " + ", ".join(LUGARES)
     + ". Si no se puede saber, responde: no sé.")
+
+
+def con_articulo(lugar: str) -> str:
+    """«la cocina», «el baño»."""
+    return ("el " if lugar in MASCULINOS else "la ") + lugar
+
+
+def a_lugar(lugar: str) -> str:
+    """«a la cocina», «al baño»."""
+    return "al " + lugar if lugar in MASCULINOS else "a la " + lugar
 
 
 def interpretar(texto: str) -> str | None:
