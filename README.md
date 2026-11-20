@@ -20,6 +20,7 @@ robot.toml      Configuración: puertos de los motores, medidas de las ruedas, e
 ## Probar
 
 ```bash
+.rrancar.ps1                                  # todo con un comando (o doble clic en arrancar.cmd)
 .venv\Scripts\python.exe -m pytest
 .venv\Scripts\python.exe -m robot.cli --cuerpo simulado prueba --mover
 .venv\Scripts\python.exe -m robot.cli prueba            # con el EV3 conectado por USB
@@ -101,8 +102,21 @@ powershell -ExecutionPolicy Bypass -File robot\ev3_red\autorizar_ev3.ps1   # una
 ```
 
 El PC solo confía en el certificado de este EV3 y cada orden lleva un código secreto
-(todo en `datos\ev3`). Si reinicias el EV3, vuelve a arrancar el servidor con `instalar`
-o desde el menú del EV3: File Browser → cuerpo_robot → arrancar.sh.
+(todo en `datos\ev3`). El certificado no depende de la IP: el PC reconoce al EV3 por su
+clave, así que cambiar de red no obliga a reinstalar.
+
+### Cuando el EV3 cambia de IP
+
+No hace falta tocar `robot.toml`:
+
+- `arrancar.ps1` (o doble clic en `arrancar.cmd`) busca el EV3 en la red, guarda su IP
+  nueva, instala el servidor si no responde y abre el robot. Sin EV3, abre el simulado.
+- Si el robot ya está corriendo y el EV3 cambia de red, lo busca y se reconecta solo
+  (un movimiento que falló en ese momento hay que pedirlo otra vez).
+- `python -m robot.ev3_red buscar` solo lo busca y guarda la IP.
+
+Lo busca en la IP guardada, por el nombre `ev3dev.local` y revisando las redes del PC
+(unos segundos). Solo acepta un aparato que tenga nuestro certificado o nuestra llave SSH.
 
 ## Reflejos
 
