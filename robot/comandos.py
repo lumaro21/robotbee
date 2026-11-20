@@ -16,7 +16,8 @@ from robot.cuerpo.base import ErrorRobot
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre")
-NUMEROS = {"diez": 10, "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50,
+NUMEROS = {"uno": 1, "un": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
+           "siete": 7, "ocho": 8, "nueve": 9, "quince": 15, "diez": 10, "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50,
            "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100,
            "maximo": 100, "minimo": 10}
 # Si el pedido de música trae estas palabras, no es música: va a Claude
@@ -78,6 +79,13 @@ _BUSCAR = re.compile(
     r"^(?:por favor\s+)?(?:(?:puedes|quiero que|ve a|anda a|vete a|sal a)\s+)?"
     r"(?:busca|buscar|busques|buscame|encuentra|encontrar|encuentres|encuentrame)\s+a\s+"
     r"(?P<quien>[a-z]+(?: [a-z]+)?)(?:\s+por favor)?$")
+_LIMITE = re.compile(
+    r"^(?:por favor\s+)?(?:sube|subele|baja|bajale|pon|cambia|aumenta|deja)\s+(?:el\s+|mi\s+|tu\s+)?"
+    r"limite(?:\s+(?:de\s+gasto|diario|del\s+dia))?\s+(?:a|en)\s+(?P<n>\w+)"
+    r"(?:\s+(?:dolares|dolar|usd))?$")
+_GASTADO = re.compile(
+    r"^(?:cuanto|que tanto)\s+(?:llevas\s+|has\s+)?(?:gastado|gastaste|has gastado|llevas)"
+    r"(?:\s+hoy)?(?:\s+en\s+claude)?$|^cuanto llevo gastado(?:\s+hoy)?$")
 _ADIOS = re.compile(r"^(?:adios|chao|hasta luego|nos vemos|hasta manana|buenas noches)$")
 
 FRASES_LOCALES = {
@@ -110,6 +118,11 @@ def interpretar(texto: str) -> tuple[str, object] | None:
         return None
     if _DEJAR_EXPLORAR.match(t):
         return "dejar_explorar", None
+    m = _LIMITE.match(t)
+    if m and _numero(m.group("n")) is not None:
+        return "limite", _numero(m.group("n"))
+    if _GASTADO.match(t):
+        return "gastado", None
     if _VOLVER.match(t):
         return "volver", None
     m = _IR.match(t)
@@ -179,12 +192,13 @@ def fecha_hablada(ahora: datetime) -> str:
 
 class ComandosLocales:
     def __init__(self, musica=None, volumen=None, reloj=datetime.now, explorador=None,
-                 cerebro=None, guardar_modelo=None) -> None:
+                 cerebro=None, guardar_modelo=None, guardar_limite=None) -> None:
         self.musica = musica
         self.explorador = explorador  # robot.explorar.Explorador
         self.cerebro = cerebro  # robot.cerebro.Cerebro: para cambiarle el modelo
         # Deja el modelo elegido en robot.toml, para que siga al reiniciar
         self._guardar_modelo = guardar_modelo or _guardar_modelo_en_config
+        self._guardar_limite = guardar_limite or _guardar_limite_en_config
         # (leer, poner): funciones del volumen del PC; por defecto, las de robot.musica
         self._volumen = volumen
         self._reloj = reloj
@@ -202,6 +216,22 @@ class ComandosLocales:
             return None
         if accion in ("cambiar_modelo", "consultar_modelo"):
             return self._modelo(accion, dato)
+        if accion in ("limite", "gastado"):
+            gasto = getattr(self.cerebro, "gasto", None)
+            if gasto is None:
+                return None
+            if accion == "gastado":
+                return gasto.resumen()
+            from robot.gasto import dolares
+            if dato <= 0 or dato > 100:
+                return "El límite tiene que estar entre 1 y 100 dólares."
+            gasto.limite_usd = float(dato)
+            try:
+                self._guardar_limite(float(dato))
+                guardado = ", y lo dejo guardado"
+            except OSError:
+                guardado = ", solo por hoy: no pude guardarlo en robot.toml"
+            return f"Listo, mi límite del día ahora es {dolares(dato)}{guardado}."
         if accion in ("buscar", "seguir"):
             b = self.explorador
             if b is None or not hasattr(b, accion):
@@ -299,6 +329,11 @@ class ComandosLocales:
             guardado = (", pero no pude guardarlo en robot.toml: al reiniciar volveré a "
                         f"{nombre_actual}")
         return f"Listo, ahora pienso con {elegido.nombre}{guardado}. Es {elegido.nota}."
+
+
+def _guardar_limite_en_config(usd: float) -> None:
+    from robot.config import guardar_valor
+    guardar_valor("gasto", "limite_diario_usd", float(usd))
 
 
 def _guardar_modelo_en_config(modelo: str) -> None:

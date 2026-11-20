@@ -58,6 +58,27 @@ _CONSULTAR = re.compile(
     r"|que modelo de claude (?:usas|eres|tienes))$")
 
 
+# Si la pregunta habla de esto, necesita al modelo principal (herramientas, cámara, escribir...)
+PIDE_MAS = (
+    "correo", "mail", "whatsapp", "mensaje", "agenda", "evento", "reunion", "calendario",
+    "pendiente", "tarea", "recordatorio", "recuerdame", "alarma", "despiertame", "busca",
+    "internet", "noticia", "clima", "tiempo hace", "va a llover", "precio", "cuanto cuesta",
+    "mira", "ves", "foto", "camara", "explica", "por que", "como funciona", "ayudame", "escribe",
+    "redacta", "resume", "resumen", "traduce", "calcula", "receta", "cuento", "historia",
+    "poema", "compara", "analiza", "recuerda", "olvida", "aprende", "cara", "vigila", "musica",
+    "cancion", "mueve", "avanza", "gira", "explora", "sigueme", "lleva", "envia", "manda",
+    "codigo", "programa", "problema", "plan", "consejo", "contacto", "quien esta", "llama")
+MAX_PALABRAS_SENCILLA = 14
+
+
+def es_sencilla(texto: str) -> bool:
+    """Una charla o un dato rápido: corta y sin nada que pida herramientas o pensar mucho."""
+    from robot.comandos import normalizar
+    t = f" {normalizar(texto)} "
+    return (len(t.split()) <= MAX_PALABRAS_SENCILLA
+            and not any(f" {p}" in t for p in PIDE_MAS))
+
+
 def resolver(texto: str) -> str | None:
     """«sonnet», «el más barato», «claude haiku cinco punto cinco» -> id del modelo (o None)."""
     t = " ".join(texto.split())

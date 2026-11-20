@@ -89,6 +89,17 @@ igual al reiniciar. "¿Qué modelo usas?" dice cuál tiene. Lo atiende el PC, si
 
 Al cambiar, empieza una conversación nueva.
 
+### Cuidar el gasto
+
+- **Límite diario** (`limite_diario_usd` en `[gasto]`, $3 por defecto): al pasar del 80 %
+  lo avisa una vez; al llegar, deja de pensar con Claude hasta mañana, pero lo sencillo
+  (parar, explorar, música, la hora) sigue. "Sube el límite a cinco dólares" lo cambia y
+  "¿cuánto llevas gastado hoy?" lo dice. El panel lo muestra en verde, naranja o rojo.
+- **Modelo automático** (`modelo_automatico`): una conversación que empieza con algo corto
+  y sencillo (charlar, un dato rápido) la responde Haiku, unas 40 veces más barato; si
+  después pide más (correo, agenda, cámara, buscar, explicar...), sigue el modelo
+  principal con todo lo ya dicho. Para usar siempre el principal: `modelo_automatico = false`.
+
 ## El panel en el navegador
 
 Con el robot corriendo, abre **http://127.0.0.1:8766** en el navegador de este PC:

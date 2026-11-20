@@ -212,6 +212,9 @@ class Buscador(Explorador):
         if (self.etiquetador is None or self.celular is None or not cada or self._anotando
                 or self.pasos - self._ultimo_lugar < cada):
             return
+        gasto = getattr(self.etiquetador, "gasto", None)
+        if gasto is not None and gasto.excedido():
+            return  # ya se gastó el límite de hoy
         self._ultimo_lugar = self.pasos
         try:
             jpeg = self.celular.ultima_foto(max_edad_s=3)

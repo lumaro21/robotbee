@@ -127,6 +127,18 @@ class ConfigBuscar:
 
 
 @dataclass
+class ConfigGasto:
+    # Hoy no gasto más que esto en Claude (dólares; 0 = sin límite). Al llegar, deja de
+    # pensar con Claude hasta mañana; las órdenes sencillas (parar, música...) siguen.
+    limite_diario_usd: float = 3.0
+    avisar_al_pct: float = 80  # avisa una vez al pasar de este porcentaje del límite
+    # Las preguntas cortas y sencillas las responde el modelo económico (unas 40 veces más
+    # barato); si la conversación pide más (correo, agenda, cámara...), pasa al principal.
+    modelo_automatico: bool = True
+    modelo_economico: str = "claude-haiku-5-5"
+
+
+@dataclass
 class ConfigMapa:
     # El robot aprende el mapa de la casa al moverse y lo guarda en datos/mapa_casa.json.
     # Para que sirva de un día para otro, enciéndelo siempre en el mismo sitio (su base) y
@@ -155,6 +167,7 @@ class Config:
     explorar: ConfigExplorar = field(default_factory=ConfigExplorar)
     buscar: ConfigBuscar = field(default_factory=ConfigBuscar)
     mapa: ConfigMapa = field(default_factory=ConfigMapa)
+    gasto: ConfigGasto = field(default_factory=ConfigGasto)
 
 
 def _armar(clase, datos: dict):
@@ -165,7 +178,15 @@ def _armar(clase, datos: dict):
     return clase(**datos)
 
 
-def guardar_valor(seccion: str, clave: str, valor: str, ruta: Path = ARCHIVO) -> None:
+def _toml(valor) -> str:
+    if isinstance(valor, bool):
+        return "true" if valor else "false"
+    if isinstance(valor, (int, float)):
+        return f"{valor:g}" if isinstance(valor, float) else str(valor)
+    return '"' + str(valor).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def guardar_valor(seccion: str, clave: str, valor, ruta: Path = ARCHIVO) -> None:
     """Cambia una línea de robot.toml (clave = "valor" en [seccion]) sin tocar lo demás:
     tus comentarios y el orden se quedan como están. Si no hay robot.toml, lo crea a partir
     del ejemplo."""
@@ -173,7 +194,7 @@ def guardar_valor(seccion: str, clave: str, valor: str, ruta: Path = ARCHIVO) ->
         ruta.write_text(EJEMPLO.read_text(encoding="utf-8") if EJEMPLO.exists() else "",
                         encoding="utf-8")
     lineas = ruta.read_text(encoding="utf-8").splitlines()
-    nueva = f'{clave} = "{valor}"'
+    nueva = f"{clave} = {_toml(valor)}"
     inicio = next((i for i, l in enumerate(lineas) if l.strip() == f"[{seccion}]"), None)
     if inicio is None:  # no existe la sección: se agrega al final
         lineas += ["", f"[{seccion}]", nueva]
@@ -209,7 +230,8 @@ def cargar_config(ruta: Path = ARCHIVO) -> Config:
     explorar = _armar(ConfigExplorar, datos.pop("explorar", {}))
     buscar = _armar(ConfigBuscar, datos.pop("buscar", {}))
     mapa = _armar(ConfigMapa, datos.pop("mapa", {}))
+    gasto = _armar(ConfigGasto, datos.pop("gasto", {}))
     return _armar(Config, {**datos, "ev3": ev3, "celular": celular, "voz": voz,
                            "whatsapp": whatsapp, "musica": musica, "busqueda": busqueda,
                            "vigilante": vigilante, "caras": caras, "explorar": explorar,
-                           "buscar": buscar, "mapa": mapa})
+                           "buscar": buscar, "mapa": mapa, "gasto": gasto})

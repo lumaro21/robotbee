@@ -133,6 +133,17 @@ distancia_llegada_cm = 50   # se detiene a esta distancia de la persona
 campo_vision_grados = 60    # lo que abarca la cámara del iPhone de lado a lado
 camara_espejo = false       # true si al ver a la persona gira para el lado contrario
 
+[gasto]
+# Hoy no gasto más que esto en Claude (dólares; 0 = sin límite). Al llegar, deja de pensar
+# con Claude hasta mañana; lo sencillo (parar, música, la hora) sigue funcionando.
+# También por voz: "sube el límite a cinco dólares", "¿cuánto llevas gastado hoy?"
+limite_diario_usd = 3.0
+avisar_al_pct = 80
+# Las preguntas cortas y sencillas las responde el modelo económico (unas 40 veces más
+# barato); si la conversación pide más (correo, agenda, cámara...), pasa al principal.
+modelo_automatico = true
+modelo_economico = "claude-haiku-5-5"
+
 [mapa]
 # El robot aprende el mapa de la casa al moverse y lo guarda en datos/mapa_casa.json.
 # Para que sirva de un día para otro, enciéndelo siempre en el mismo sitio (su base) y

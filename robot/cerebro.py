@@ -18,7 +18,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from robot.config import RAIZ
 from robot.gasto import busquedas, costo
-from robot.modelos import MODELOS, POR_DEFECTO
+from robot.gasto import dolares
+from robot.modelos import MODELOS, POR_DEFECTO, es_sencilla
 
 ARCHIVO_CLAVE = RAIZ / "datos" / "clave_anthropic.txt"
 MAX_VUELTAS = 12  # máximo de rondas de herramientas por pedido
@@ -195,10 +196,13 @@ class Cerebro:
     def __init__(self, servidor: MCPServer, nombre: str, modelo: str = "claude-opus-5-5",
                  esfuerzo: str = "low", olvidar_tras_s: float = 600, cliente=None,
                  registro=print, conversacion=None, correo_dueno: str = "",
-                 gasto=None, memoria=None, busqueda=None) -> None:
+                 gasto=None, memoria=None, busqueda=None, modelo_economico: str | None = None) -> None:
         self.cliente = cliente or crear_cliente()
         if self.cliente is None:
             raise RuntimeError("Falta la clave de Anthropic")
+        # Modelo automático: las conversaciones sencillas empiezan con este (más barato)
+        self.modelo_economico = modelo_economico if modelo_economico in MODELOS else None
+        self.modelo_conversacion = modelo  # el que piensa en la conversación de ahora
         self.servidor = servidor
         self.modelo = modelo
         self.esfuerzo = esfuerzo
@@ -255,17 +259,32 @@ class Cerebro:
             if self.historial and ahora - self._ultima > self.olvidar_tras_s:
                 self.historial = []  # mucho rato sin hablar: conversación nueva
             self._ultima = ahora
+            if self.gasto is not None and self.gasto.excedido():
+                return (f"Hoy ya gasté {dolares(self.gasto.hoy()['usd'])}, mi límite del día, "
+                        "así que no puedo pensar con Claude hasta mañana. Lo sencillo, como "
+                        "parar, la música o la hora, sigue funcionando. Para subir el límite, "
+                        "dime por ejemplo: sube el límite a cinco dólares.")
             if not self.historial:
                 # La memoria se lee al empezar cada conversación y no cambia en medio de ella
                 # (cambiar el inicio rompería la caché y el historial, que solo se agrega).
                 self._sistema_actual = self._sistema_con_memoria()
+                self.modelo_conversacion = (self.modelo_economico
+                                            if self.modelo_economico and es_sencilla(texto)
+                                            else self.modelo)
+            elif self.modelo_conversacion != self.modelo and not es_sencilla(texto):
+                # La conversación se puso seria: el principal sigue desde aquí, con todo lo dicho
+                self.modelo_conversacion = self.modelo
+            if self.modelo_conversacion != self.modelo:
+                self.registro(f"  (pregunta sencilla: la responde {MODELOS[self.modelo_conversacion].nombre})")
             if self.conversacion is not None:
                 self.conversacion.registrar(texto)
             self.historial.append({"role": "user", "content": f"[{ahora_legible()}] {texto}"})
             self._turno = {"usd": 0.0, "llamadas": 0, "leidos": 0, "de_cache": 0, "escritos": 0,
                            "busquedas": 0}
             try:
-                return self._pensar()
+                respuesta = self._pensar()
+                aviso = self.gasto.aviso() if self.gasto is not None else None
+                return f"{respuesta} {aviso}" if aviso else respuesta
             except Exception:
                 # El historial solo se agrega, nunca se edita. Si algo falló a la mitad
                 # (por ejemplo, una herramienta sin respuesta), empezamos de cero.
@@ -274,13 +293,20 @@ class Cerebro:
             finally:
                 self._anotar_gasto()
 
+    def _herramientas_para(self, modelo: str) -> list[dict]:
+        """Las herramientas, con la búsqueda en internet que acepta ese modelo."""
+        if self._busqueda is None or modelo == self.modelo:
+            return self.herramientas
+        return [herramienta_busqueda(self._busqueda, modelo) if h.get("name") == "web_search"
+                else h for h in self.herramientas]
+
     def cambiar_modelo(self, modelo: str) -> None:
         """Piensa con otro modelo de ahora en adelante. Empieza una conversación nueva: la
         caché de cada modelo es suya, y así no arrastra nada del anterior."""
         if modelo not in MODELOS:
             raise ValueError(f"Modelo desconocido: {modelo}")
         with self._candado:
-            self.modelo = modelo
+            self.modelo = self.modelo_conversacion = modelo
             self.historial = []
             if self._busqueda is not None:
                 self.herramientas = [herramienta_busqueda(self._busqueda, modelo)
@@ -324,15 +350,17 @@ class Cerebro:
     def _pensar(self) -> str:
         dicho: list[str] = []  # texto de una respuesta que llegó en partes (pause_turn)
         extra = {}
-        if self.modelo not in MODELOS or MODELOS[self.modelo].fallbacks:
+        modelo = self.modelo_conversacion if self.modelo_conversacion in MODELOS else self.modelo
+        herramientas = self._herramientas_para(modelo)
+        if modelo not in MODELOS or MODELOS[modelo].fallbacks:
             # si el modelo se niega, otro modelo lo reintenta (Haiku no lo admite)
             extra = {"betas": BETAS, "fallbacks": "default"}
         for _ in range(MAX_VUELTAS):
             r = self.cliente.beta.messages.create(
-                model=self.modelo,
+                model=modelo,
                 max_tokens=8000,
                 system=self._sistema_actual,
-                tools=self.herramientas,
+                tools=herramientas,
                 messages=self.historial,
                 output_config={"effort": self.esfuerzo},
                 cache_control={"type": "ephemeral"},

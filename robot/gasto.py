@@ -44,12 +44,23 @@ def busquedas(uso) -> int:
     return getattr(getattr(uso, "server_tool_use", None), "web_search_requests", 0) or 0
 
 
-class Gasto:
-    """Suma lo gastado por día y lo guarda en datos/gasto.json."""
+def dolares(usd: float) -> str:
+    """1.2 -> "1,20 dólares" (así lo lee bien la voz)."""
+    return f"{usd:.2f}".replace(".", ",") + (" dólar" if abs(usd - 1) < 0.005 else " dólares")
 
-    def __init__(self, archivo: Path = ARCHIVO, hoy=date.today) -> None:
+
+class Gasto:
+    """Suma lo gastado por día y lo guarda en datos/gasto.json.
+
+    Con un límite diario (limite_usd > 0): avisa una vez al pasar del aviso_pct, y al llegar
+    al límite, excedido() es True y el cerebro deja de llamar a Claude hasta mañana."""
+
+    def __init__(self, archivo: Path = ARCHIVO, hoy=date.today, limite_usd: float = 0.0,
+                 aviso_pct: float = 80) -> None:
         self.archivo = Path(archivo)
         self._hoy = hoy
+        self.limite_usd = limite_usd
+        self.aviso_pct = aviso_pct
         self._candado = threading.Lock()
         self._dias = self._cargar()
 
@@ -66,13 +77,42 @@ class Gasto:
             dia = self._dias.setdefault(self._hoy().isoformat(), {"usd": 0.0, "respuestas": 0})
             dia["usd"] = round(dia["usd"] + usd, 6)
             dia["respuestas"] += 1
-            try:
-                self.archivo.parent.mkdir(parents=True, exist_ok=True)
-                self.archivo.write_text(json.dumps(self._dias, indent=1), encoding="utf-8")
-            except OSError:
-                pass  # si no se puede guardar, igual sigue contando en memoria
+            self._guardar()
             return dict(dia)
+
+    def _guardar(self) -> None:
+        try:
+            self.archivo.parent.mkdir(parents=True, exist_ok=True)
+            self.archivo.write_text(json.dumps(self._dias, indent=1), encoding="utf-8")
+        except OSError:
+            pass  # si no se puede guardar, igual sigue contando en memoria
+
+    def excedido(self) -> bool:
+        """True si hoy ya se gastó el límite (con límite 0 nunca)."""
+        return self.limite_usd > 0 and self.hoy()["usd"] >= self.limite_usd
+
+    def aviso(self) -> str | None:
+        """Una frase la primera vez del día que se pasa del aviso_pct del límite; si no, None."""
+        if self.limite_usd <= 0:
+            return None
+        with self._candado:
+            dia = self._dias.get(self._hoy().isoformat())
+            if not dia or dia.get("avisado") or dia["usd"] < self.limite_usd * self.aviso_pct / 100:
+                return None
+            dia["avisado"] = True
+            self._guardar()
+            usd = dia["usd"]
+        return (f"Ojo: hoy ya gasté {dolares(usd)} de mi límite de {dolares(self.limite_usd)}.")
+
+    def resumen(self) -> str:
+        hoy = self.hoy()
+        texto = f"Hoy llevo {dolares(hoy['usd'])} en {hoy['respuestas']} respuestas"
+        if self.limite_usd > 0:
+            texto += f", de un límite de {dolares(self.limite_usd)}"
+        return texto + "."
 
     def hoy(self) -> dict:
         with self._candado:
-            return dict(self._dias.get(self._hoy().isoformat(), {"usd": 0.0, "respuestas": 0}))
+            dia = self._dias.get(self._hoy().isoformat(), {"usd": 0.0, "respuestas": 0})
+            return {"usd": dia["usd"], "respuestas": dia["respuestas"],
+                    "limite_usd": self.limite_usd}
