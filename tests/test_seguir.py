@@ -57,6 +57,7 @@ class Persona:
         self.cuerpo, self.camino, self.velocidad = cuerpo, list(camino), velocidad_cm
         self.x, self.y = self.camino[0]
         self.visible = True
+        self.espejo = False  # la cámara manda la foto al revés
 
     def caminar(self):
         if len(self.camino) > 1:
@@ -74,7 +75,9 @@ class Persona:
         angulo = (math.degrees(math.atan2(self.y - o.y, self.x - o.x)) - o.rumbo + 180) % 360 - 180
         if not self.visible or abs(angulo) > 30 or d > 400:
             return None
-        return {"x": angulo / 30, "alto": min(1.0, 60 / d), "distancia": d}
+        x = angulo / 30
+        return {"x": -x if self.espejo else x, "alto": 1.0, "ancho": min(1.0, 40 / d),
+                "distancia": d}
 
 
 class CelularFalso:
@@ -220,3 +223,20 @@ def test_no_repite_el_mismo_lugar_cerca():
     assert b.anotar_lugar("cocina", 400, 100)  # otra parte
     assert b.anotar_lugar("sala", 110, 100)
     assert len(b.lugares) == 3
+
+
+def test_si_la_camara_llega_en_espejo_lo_nota_y_se_corrige(monkeypatch):
+    guardados = []
+    monkeypatch.setattr("robot.config.guardar_valor",
+                        lambda seccion, clave, valor: guardados.append((seccion, clave, valor)))
+    cuerpo = CuerpoSimulado()
+    persona = Persona(cuerpo, [(150, 150), (150, 60), (330, 60)], velocidad_cm=15)
+    persona.espejo = True
+    b = seguidor(cuerpo, persona)
+    b.seguir()
+    assert esperar(lambda: b.cfg_buscar.camara_espejo, 20)
+    assert guardados == [("buscar", "camara_espejo", True)]
+    assert esperar(lambda: len(persona.camino) == 1, 60)  # y ya la sigue bien
+    assert esperar(lambda: math.dist((cuerpo.odometria.x, cuerpo.odometria.y),
+                                     (persona.x, persona.y)) < 110, 15)
+    b.detener()

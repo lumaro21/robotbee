@@ -186,7 +186,10 @@ un poco de error, así que en recorridos largos puede quedar a unos centímetros
 tu cara y aprenda los colores de tu ropa; después va detrás de ti aunque camines de
 espaldas, y te espera a medio metro. Si te pierde de vista, gira buscándote; si no te
 encuentra, lo dice. "Deja de seguirme" o "¡para!" lo detienen. Corre en el PC, sin
-créditos. Funciona mejor con ropa de color (no gris ni negra) y buena luz.
+créditos. Aprende la ropa de la cara para abajo (de cerca, la cámara solo ve las
+piernas) y funciona con ropa de color o gris; si la cámara llega en espejo, lo nota
+y lo corrige solo (`camara_espejo` en `[buscar]`). En el registro del panel cuenta
+cuándo te ve y por qué te pierde.
 
 ### Las partes de la casa
 
@@ -212,6 +215,24 @@ mapa sirva de un día para otro, enciéndelo siempre en el mismo sitio (su **bas
 mirando hacia el mismo lado. Las cuentas de lo que se mueve acumulan error en recorridos
 largos; el sensor de distancia sigue frenándolo ante lo que el mapa no sabe. El simulado
 guarda su mapa aparte (`datos\mapa_simulado.json`).
+
+### Que no se pierda: calibrar y giroscopio
+
+El robot sabe dónde está contando cuánto giran sus ruedas. Si el diámetro de las ruedas o
+la separación entre ellas no son exactos, cada giro sale un poco corrido y, tras un rato
+explorando, cree estar en otro lado. Para ajustarlo:
+
+```bash
+.venv\Scripts\python.exe -m robot.cli calibrar
+```
+
+Avanza 1 m y da una vuelta completa; tú mides cuánto avanzó de verdad y cuántos grados se
+pasó o le faltó, y lo guarda en `robot.toml`. Después, "olvida el mapa" y que explore de
+nuevo, para que el mapa se arme con las medidas buenas.
+
+Con un **sensor giroscopio** de LEGO conectado (en cualquier puerto de sensor), el robot lo
+usa solo para saber cuánto giró de verdad, aunque las ruedas patinen: es lo que más ayuda a
+que no se pierda. Si está montado al revés, lo nota y lo corrige.
 
 ### Buscar a alguien
 

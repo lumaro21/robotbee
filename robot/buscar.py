@@ -25,7 +25,8 @@ TAMANO_CERCA = 0.2  # una cara que ocupa la quinta parte de la foto está a meno
 TAMANO_A_MANO = 0.1  # más pequeña que esto, está a más de metro y medio: lo de enfrente no es ella
 MAX_FALLOS_CAMARA = 3
 MAX_ACERCAMIENTOS = 8
-ALTO_CERCA = 0.75  # si su ropa ocupa tanto de la foto, ya está muy cerca: espera ahí
+ANCHO_CERCA = 0.55  # si su ropa ocupa tanto del ancho de la foto, ya está muy cerca: espera
+ESPEJO_SEGUIDAS = 2  # tantas veces girando "hacia" la persona y alejándola = foto en espejo
 MAX_VUELTAS_PERDIDO = 8  # perdida de vista: gira 45° cada vez, hasta dar una vuelta entera
 MISMO_LUGAR_CM = 150  # dos anotaciones del mismo lugar a menos de esto son una sola
 PALABRAS_ALGUIEN = {"alguien", "una persona", "personas", "gente", "quien sea", "cualquiera",
@@ -342,6 +343,17 @@ class Buscador(Explorador):
                 cara, perdida = nueva, 0
         return True
 
+    def _corregir_espejo(self) -> None:
+        """La cámara llega en espejo: desde ahora gira al revés, y queda guardado."""
+        self.cfg_buscar.camara_espejo = not self.cfg_buscar.camara_espejo
+        self.registro("Seguir: la cámara llega en espejo (giraba al revés). Lo corrijo"
+                      f" y lo guardo: camara_espejo = {str(self.cfg_buscar.camara_espejo).lower()}.")
+        try:
+            from robot.config import guardar_valor
+            guardar_valor("buscar", "camara_espejo", self.cfg_buscar.camara_espejo)
+        except OSError:
+            pass
+
     def _rodear_obstaculo(self) -> None:
         """Algo se interpone: lo esquiva y avanza un poco para buscarla desde otro lado.
         (Otro nombre que Explorador._rodear, que usa la vuelta a casa.)"""
@@ -400,6 +412,8 @@ class Buscador(Explorador):
             return self._motivo_camara or "no vi a nadie a quién seguir"
         cfg, llegada = self.cfg, self.cfg_buscar.distancia_llegada_cm
         perdida, lado = 0, 1
+        antes, contrarias, fotos = None, 0, 0  # para notar si la cámara llega en espejo
+        self.registro(f"Seguir: sigo tu ropa por {'sus colores' if getattr(seguimiento, 'modo', 'color') == 'color' else 'sus grises y brillos'}.")
         while not self._parar.is_set():
             if cfg.max_minutos and self._reloj() - self._inicio > cfg.max_minutos * 60:
                 return f"ya llevaba {cfg.max_minutos:g} minutos siguiéndote"
@@ -413,24 +427,49 @@ class Buscador(Explorador):
             except Exception:
                 donde = None
             if donde is None:
+                if antes is not None and abs(antes) >= 0.4:
+                    # Giró hacia ella y desapareció de la foto: pista de que la foto va en espejo
+                    contrarias += 1
+                    if contrarias >= ESPEJO_SEGUIDAS:
+                        self._corregir_espejo()
+                        contrarias, lado = 0, -lado
                 perdida += 1
+                antes = None
                 if perdida > 2 + MAX_VUELTAS_PERDIDO:
                     return "te perdí de vista"
+                if perdida == 3:
+                    self.registro("Seguir: no veo tu ropa; te busco girando hacia "
+                                  f"{'la derecha' if lado > 0 else 'la izquierda'}.")
                 if perdida > 2:  # la busca girando hacia donde la vio por última vez
                     self._girar(lado * 45)
                 continue
+            if perdida > 2:
+                self.registro("Seguir: ¡te encontré otra vez!")
             perdida = 0
+            fotos += 1
+            if fotos % 10 == 1:
+                self.registro(f"Seguir: te veo en x={donde['x']:+.2f}, ancho {donde.get('ancho', 0):.2f}.")
+            # ¿Giró hacia la persona y en la foto siguiente quedó mucho más lejos, del mismo
+            # lado? Con la foto en espejo el giro va al revés y la aleja el doble. Dos pistas
+            # así y se corrige solo (y se guarda).
+            if antes is not None and abs(antes) >= 0.25 and donde["x"] * antes > 0                     and abs(donde["x"]) >= 1.6 * abs(antes):
+                contrarias += 1
+                if contrarias >= ESPEJO_SEGUIDAS:
+                    self._corregir_espejo()
+                    contrarias = 0
             grados = self._grados_hacia(donde)
             if abs(grados) > 3:
                 lado = 1 if grados > 0 else -1
+            antes = None
             if abs(grados) > 8:
                 self._girar(grados)
+                antes = donde["x"]
             sensores = self.cuerpo.sensores()
             self._ultimos = sensores
             if sensores.get("borde_adelante"):
                 return "hay un borde adelante y no puedo seguirte por ahí"
             d = distancia_al_frente(sensores)
-            if d is None or d <= llegada or donde["alto"] >= ALTO_CERCA:
+            if d is None or d <= llegada or donde.get("ancho", 0) >= ANCHO_CERCA:
                 self._parar.wait(0.3)  # ya está cerca: la espera
                 continue
             m = self.cuerpo.avanzar(min(40.0, max(10.0, d - llegada + 10)), cfg.velocidad)
