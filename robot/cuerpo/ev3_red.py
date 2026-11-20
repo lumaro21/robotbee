@@ -202,6 +202,15 @@ class CuerpoEV3Red(Cuerpo):
         if not ({"ultrasonido", "infrarrojo"} & set(puertos.values())):
             avisos.append("No hay sensor ultrasónico ni infrarrojo: el robot no puede frenar "
                           "solo ante obstáculos.")
+        e = self.cfg.ev3
+        for nombre, puerto, clases in (
+                ("del frente", e.sensor_frente, ("ultrasonido", "infrarrojo")),
+                ("de la izquierda", e.sensor_izquierda, ("ultrasonido", "infrarrojo")),
+                ("de la derecha", e.sensor_derecha, ("ultrasonido", "infrarrojo")),
+                ("del piso", e.sensor_piso, ("color",))):
+            if puerto and puertos.get(puerto) not in clases:
+                avisos.append(f"El sensor {nombre} está configurado en el puerto {puerto}, pero "
+                              f"ahí hay {puertos.get(puerto) or 'nada'}. Revisa robot.toml.")
         pct = estado.get("bateria_pct")
         if pct is not None and pct < 15:
             avisos.append(f"Batería baja ({pct}%).")
@@ -219,8 +228,17 @@ class CuerpoEV3Red(Cuerpo):
         }
 
     def sensores(self) -> dict:
-        datos = self._pedir("GET", "/sensores")
+        e = self.cfg.ev3
+        datos = self._pedir("GET", "/sensores" + (f"?piso={e.sensor_piso}" if e.sensor_piso
+                                                   else ""))
         datos.pop("motores", None)
+        distancias = datos.pop("distancias_cm", {}) or {}
+        for clave, puerto in (("frente_cm", e.sensor_frente), ("izquierda_cm", e.sensor_izquierda),
+                              ("derecha_cm", e.sensor_derecha)):
+            if puerto and puerto in distancias:
+                datos[clave] = distancias[puerto]
+        if e.sensor_piso and datos.get("piso_reflejo_pct") is not None:
+            datos["borde_adelante"] = datos["piso_reflejo_pct"] < e.piso_minimo_pct
         return datos
 
     # --- Movimiento -----------------------------------------------------------
@@ -239,6 +257,13 @@ class CuerpoEV3Red(Cuerpo):
             "vigilar_tacto": True,
             "timeout_s": timeout,
         }
+        e = self.cfg.ev3
+        if e.sensor_frente:
+            datos["puerto_frente"] = e.sensor_frente
+        if e.sensor_piso:
+            datos["piso"] = e.sensor_piso  # para que el EV3 lo lea como luz reflejada
+            if vigilar:  # solo hacia adelante: el sensor del piso va al frente
+                datos["vigilar_piso"] = {"puerto": e.sensor_piso, "minimo": e.piso_minimo_pct}
         if frase and self.cfg.ev3.hablar and not self.callado:
             datos["decir"] = frase  # lo dice la bocina del EV3 mientras se mueve
         if pantalla and self.cfg.ev3.pantalla:

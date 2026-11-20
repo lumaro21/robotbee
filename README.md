@@ -136,6 +136,23 @@ de distancia, así que no gasta créditos de Claude:
 - Se detiene solo con poca batería, si se queda encerrado o tras `max_minutos` (sección
   `[explorar]` de `robot.toml`). Cualquier movimiento a mano también lo detiene.
 
+### Bordes, escaleras y lados
+
+Con un **sensor de color al frente mirando al piso** (a 1-2 cm), el EV3 frena solo cuando
+deja de ver piso: una escalera o el borde de una mesa. Al explorar, retrocede y se da la
+vuelta. Ponlo en `robot.toml`: `sensor_piso = "1"` (el puerto donde lo conectaste).
+
+Con **sensores de distancia a los lados** (`sensor_izquierda`, `sensor_derecha`, y
+`sensor_frente` para decir cuál mira al frente), elige hacia dónde girar sin tener que
+mirar a cada lado. Sin estos sensores todo funciona igual que antes.
+
+### Volver a casa
+
+"Hey RobotBee, vuelve a casa" (o "regresa al punto de partida") lo lleva de vuelta al
+lugar donde arrancó el programa: sigue sus pasos al revés, saltándose las vueltas, y va
+directo si ve el camino despejado. Las cuentas de lo que se movió (odometría) acumulan
+un poco de error, así que en recorridos largos puede quedar a unos centímetros.
+
 ### Buscar a alguien
 
 "Hey RobotBee, busca a Lu" (una cara que ya aprendió) o "busca a alguien". Explora igual,

@@ -43,6 +43,7 @@ QUE_ESTOY_HACIENDO = {
     "quien_esta": "Mirando quién está", "ver_caras": "Revisando las caras que conozco",
     "olvidar_cara": "Olvidando esa cara", "explorar": "Preparándome para explorar",
     "buscar_persona": "Preparándome para buscar",
+    "volver_al_inicio": "Preparándome para volver",
 }
 
 

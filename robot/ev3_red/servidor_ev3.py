@@ -23,8 +23,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
+from urllib.parse import parse_qsl, urlsplit
 
-VERSION = "5"
+VERSION = "6"  # súbela al cambiar este archivo: así el PC sabe que debe reinstalarlo
 RAMPA_MS = 200  # aceleración y frenado suaves
 # Con menos voltaje, el tirón de los motores apaga el EV3 de golpe y puede dañar la tarjeta SD.
 # (Este EV3 se apagó al arrancar los motores con 6,8 V en reposo.)
@@ -90,9 +91,9 @@ class Motor(object):
 
 
 class Sensor(object):
-    def __init__(self, ruta, puerto, driver):
+    def __init__(self, ruta, puerto, driver, modo=None):
         self.ruta, self.puerto, self.driver = ruta, puerto, driver
-        modo = MODO_SENSOR.get(driver)
+        modo = modo or MODO_SENSOR.get(driver)
         if modo and _leer(os.path.join(ruta, "mode")) != modo:
             _escribir(os.path.join(ruta, "mode"), modo)
 
@@ -109,7 +110,17 @@ class Hardware(object):
         self.raiz = raiz
         self.motores = {}
         self.sensores = {}
+        # Puertos con un sensor de color mirando al piso: se leen como luz reflejada
+        # (casi 0 = no hay piso: un borde o una escalera).
+        self.puertos_piso = set()
         self.escanear()
+
+    def configurar_piso(self, puerto):
+        """Ese puerto es el sensor del piso (o ninguno si puerto es vacío)."""
+        nuevos = set([str(puerto)]) if puerto else set()
+        if nuevos != self.puertos_piso:
+            self.puertos_piso = nuevos
+            self.escanear()
 
     def escanear(self):
         motores, sensores = {}, {}
@@ -129,7 +140,9 @@ class Hardware(object):
                     if destino is motores:
                         destino[puerto] = Motor(carpeta, puerto, driver)
                     else:
-                        destino[puerto] = Sensor(carpeta, puerto, driver)
+                        modo = ("COL-REFLECT" if puerto in self.puertos_piso
+                                and CLASE_SENSOR.get(driver) == "color" else None)
+                        destino[puerto] = Sensor(carpeta, puerto, driver, modo)
                 except (IOError, OSError, ValueError):
                     continue  # un aparato que se desconectó mientras leíamos
         self.motores, self.sensores = motores, sensores
@@ -155,18 +168,36 @@ class Hardware(object):
             datos[p] = CLASE_SENSOR.get(s.driver, s.driver)
         return datos
 
-    def distancia_cm(self):
-        """Distancia al frente: ultrasónico, o el infrarrojo como aproximación."""
+    @staticmethod
+    def _en_cm(s):
+        if CLASE_SENSOR.get(s.driver) == "infrarrojo":
+            return s.valor() * 0.7  # 100% de proximidad son unos 70 cm
+        return s.valor()
+
+    def distancia_cm(self, puerto=None):
+        """Distancia al frente: la del sensor de ese puerto o, si no se dice, el primer
+        ultrasónico (o el infrarrojo como aproximación)."""
         try:
-            s = self.sensor("ultrasonido")
+            if puerto:
+                s = self.sensores.get(str(puerto))
+                if s is not None and CLASE_SENSOR.get(s.driver) in ("ultrasonido", "infrarrojo"):
+                    return self._en_cm(s)
+            s = self.sensor("ultrasonido") or self.sensor("infrarrojo")
             if s is not None:
-                return s.valor()
-            s = self.sensor("infrarrojo")
-            if s is not None:
-                return s.valor() * 0.7  # 100% de proximidad son unos 70 cm
+                return self._en_cm(s)
         except (IOError, OSError, ValueError):
             pass
         return None
+
+    def piso_pct(self, puerto):
+        """Luz reflejada por el piso (0-100) en el sensor de color de ese puerto, o None."""
+        s = self.sensores.get(str(puerto))
+        if s is None or CLASE_SENSOR.get(s.driver) != "color":
+            return None
+        try:
+            return s.valor()
+        except (IOError, OSError, ValueError):
+            return None
 
     def tacto(self):
         try:
@@ -177,7 +208,9 @@ class Hardware(object):
 
     def leer_sensores(self):
         datos = {}
-        for s in self.sensores.values():
+        distancias = {}
+        # Al revés: si hay dos sensores iguales, el del puerto más bajo queda como principal
+        for s in sorted(self.sensores.values(), key=lambda s: s.puerto, reverse=True):
             clase = CLASE_SENSOR.get(s.driver)
             try:
                 v = s.valor()
@@ -185,14 +218,20 @@ class Hardware(object):
                 continue
             if clase == "ultrasonido":
                 datos["ultrasonido_cm"] = round(v, 1)
+                distancias[s.puerto] = round(v, 1)
             elif clase == "infrarrojo":
                 datos["infrarrojo_proximidad_pct"] = int(v)
+                distancias[s.puerto] = round(v * 0.7, 1)
             elif clase == "tacto":
                 datos["tacto_presionado"] = v >= 0.5
+            elif clase == "color" and s.puerto in self.puertos_piso:
+                datos["piso_reflejo_pct"] = int(v)
             elif clase == "color":
                 datos["color"] = COLORES.get(int(v), "desconocido")
             elif clase == "giroscopio":
                 datos["giroscopio_grados"] = round(v, 1)
+        if distancias:
+            datos["distancias_cm"] = distancias  # por puerto, para saber cuál es cuál
         datos["motores"] = {}
         for p, m in self.motores.items():
             try:
@@ -404,6 +443,8 @@ def aviso_al_frenar(motivo):
         return "¡Choqué!"
     if "atascadas" in motivo:
         return "Me atoré."
+    if "borde" in motivo:
+        return "¡Cuidado, un borde!"
     return None
 
 
@@ -426,7 +467,7 @@ class Cuerpo(object):
                 pass
 
     def mover(self, motores, velocidad_pct=40, vigilar_cm=None, vigilar_tacto=True,
-              timeout_s=15.0):
+              timeout_s=15.0, vigilar_piso=None, puerto_frente=None):
         """motores = {"B": grados, "C": grados}. Devuelve el motivo y cuánto giró cada uno."""
         voltios, _ = self.hw.bateria()
         if voltios is not None and voltios < VOLTAJE_MINIMO_PARA_MOVER:
@@ -437,18 +478,33 @@ class Cuerpo(object):
             raise RuntimeError("Ya me estoy moviendo. Usa /detener primero.")
         try:
             return self._mover(motores, velocidad_pct, vigilar_cm, vigilar_tacto,
-                               min(float(timeout_s), 60.0))
+                               min(float(timeout_s), 60.0), vigilar_piso, puerto_frente)
         finally:
             self._moviendo.release()
 
-    def _mover(self, motores, velocidad_pct, vigilar_cm, vigilar_tacto, timeout_s):
+    def _distancia(self, puerto_frente):
+        return self.hw.distancia_cm(puerto_frente) if puerto_frente else self.hw.distancia_cm()
+
+    def _sin_piso(self, vigilar_piso):
+        """True si el sensor del piso ya no ve piso adelante (un borde o una escalera)."""
+        if not vigilar_piso:
+            return False
+        reflejo = self.hw.piso_pct(vigilar_piso.get("puerto"))
+        return reflejo is not None and reflejo < float(vigilar_piso.get("minimo", 3))
+
+    def _mover(self, motores, velocidad_pct, vigilar_cm, vigilar_tacto, timeout_s,
+               vigilar_piso=None, puerto_frente=None):
         lista = [(self.hw.motor(p), int(g)) for p, g in motores.items()]
         velocidad_pct = max(5, min(100, float(velocidad_pct)))
+        quieto = dict((m.puerto, 0) for m, _ in lista)
+        if self._sin_piso(vigilar_piso):
+            return {"motivo": "hay un borde adelante (no veo piso), no avanzo",
+                    "grados": quieto, "distancia_cm": None}
         if vigilar_cm is not None:
-            d = self.hw.distancia_cm()
+            d = self._distancia(puerto_frente)
             if d is not None and d < vigilar_cm:
                 return {"motivo": "hay un obstáculo a {:.0f} cm, no avanzo".format(d),
-                        "grados": dict((m.puerto, 0) for m, _ in lista), "distancia_cm": d}
+                        "grados": quieto, "distancia_cm": d}
         inicio = dict((m.puerto, m.posicion) for m, _ in lista)
         self._parar.clear()
         for m, grados in lista:
@@ -460,8 +516,11 @@ class Cuerpo(object):
             if self._parar.is_set():
                 motivo = "detenido por orden"
                 break
+            if self._sin_piso(vigilar_piso):
+                motivo = "borde: no hay piso adelante"
+                break
             if vigilar_cm is not None:
-                distancia = self.hw.distancia_cm()
+                distancia = self._distancia(puerto_frente)
                 if distancia is not None and distancia < vigilar_cm:
                     motivo = "obstáculo a {:.0f} cm".format(distancia)
                     break
@@ -555,8 +614,9 @@ def crear_manejador(cuerpo, codigo, voz=None, pantalla=None):
                 return self._responder(401, {"error": "Código de acceso inválido"})
             try:
                 datos = self._datos() if metodo == "POST" else {}
-                ruta = self.path.split("?")[0]
-                respuesta = self._ruta(metodo, ruta, datos)
+                partes = urlsplit(self.path)
+                ruta = partes.path
+                respuesta = self._ruta(metodo, ruta, datos, dict(parse_qsl(partes.query)))
                 if respuesta is None:
                     return self._responder(404, {"error": "No existe " + ruta})
                 self._responder(200, respuesta)
@@ -569,7 +629,8 @@ def crear_manejador(cuerpo, codigo, voz=None, pantalla=None):
             except (IOError, OSError) as e:
                 self._responder(500, {"error": "Error del hardware: {}".format(e)})
 
-        def _ruta(self, metodo, ruta, datos):
+        def _ruta(self, metodo, ruta, datos, consulta=None):
+            consulta = consulta or {}
             if metodo == "GET" and ruta == "/estado":
                 hw.escanear()
                 voltios, pct = hw.bateria()
@@ -577,11 +638,16 @@ def crear_manejador(cuerpo, codigo, voz=None, pantalla=None):
                         "bateria_pct": pct, "python": sys.version.split()[0],
                         "voz": voz.disponible, "pantalla": pantalla.resumen()}
             if metodo == "GET" and ruta == "/sensores":
+                if hasattr(hw, "configurar_piso"):
+                    hw.configurar_piso(consulta.get("piso", ""))
                 hw.escanear()  # por si enchufaron algo nuevo
                 datos = hw.leer_sensores()
                 datos["bateria_v"], datos["bateria_pct"] = hw.bateria()
                 return datos
             if metodo == "POST" and ruta == "/mover":
+                if hasattr(hw, "configurar_piso"):
+                    hw.configurar_piso((datos.get("vigilar_piso") or {}).get("puerto")
+                                       or datos.get("piso", ""))
                 hw.escanear()  # que los reflejos usen los sensores conectados ahora
                 hablar = bool(datos.get("decir"))
                 if hablar:
@@ -592,7 +658,8 @@ def crear_manejador(cuerpo, codigo, voz=None, pantalla=None):
                                         icono=mostrar.get("icono", ""), texto_hasta=0)
                 r = cuerpo.mover(datos["motores"], datos.get("velocidad", 40),
                                  datos.get("vigilar_cm"), datos.get("vigilar_tacto", True),
-                                 datos.get("timeout_s", 15))
+                                 datos.get("timeout_s", 15), datos.get("vigilar_piso"),
+                                 datos.get("puerto_frente"))
                 aviso = aviso_al_frenar(r["motivo"])
                 if hablar and aviso:
                     voz.decir(aviso)

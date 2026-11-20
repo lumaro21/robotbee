@@ -6,33 +6,49 @@ Cómo se mueve:
 - Si hay algo cerca, mira a un lado y al otro y sigue por donde haya más espacio; si está
   todo cerrado, da media vuelta.
 - Si choca con algo que el sensor no vio (las ruedas se atascan), retrocede un poco y gira.
+- Si tiene sensor del piso y ve un borde (una escalera), retrocede y se da la vuelta.
+- Si tiene sensores a los lados, los usa para elegir hacia dónde girar sin tener que mirar.
 - De vez en cuando gira un poco al azar, para no quedarse yendo y viniendo por el mismo camino.
 
 Se detiene con "¡para!" (o cualquier movimiento a mano), con poca batería, si se queda
 encerrado o después de max_minutos.
+
+"Vuelve a casa" (volver) lo lleva de regreso al punto donde arrancó el programa, con las
+cuentas de lo que se ha movido (odometría) y esquivando lo que encuentre por el camino.
 """
 from __future__ import annotations
 
+import math
 import random
 import threading
 import time
 
 from robot.config import ConfigExplorar
-from robot.cuerpo.base import ErrorRobot
+from robot.cuerpo.base import ErrorRobot, normalizar_angulo
 
 ANGULO_MIRAR = 60  # cuánto gira para mirar a cada lado cuando algo le cierra el paso
 RETROCESO_CM = 8  # tras un choque: poco, porque no ve hacia atrás
 MAX_FALLOS = 3  # errores seguidos hablando con el cuerpo antes de rendirse
 MAX_ESQUIVES_SIN_AVANZAR = 5  # si da vueltas sin poder avanzar, está encerrado
+RETROCESO_BORDE_CM = 10  # ante un borde: hacia atrás es seguro, de ahí venía
+LLEGADA_CM = 15  # al volver, tan cerca del punto de partida ya cuenta como llegar
+MAX_TRAMOS_VOLVER = 200
+CORTE_CM = 25  # al volver: si el camino pasó dos veces por aquí, se salta la vuelta del medio
 
 
 def distancia_al_frente(sensores: dict) -> float | None:
     """La distancia al frente en cm, con el sensor que tenga (o None si no tiene)."""
+    if sensores.get("frente_cm") is not None:  # el que robot.toml dice que mira al frente
+        return float(sensores["frente_cm"])
     if sensores.get("ultrasonido_cm") is not None:
         return float(sensores["ultrasonido_cm"])
     if sensores.get("infrarrojo_proximidad_pct") is not None:
         return float(sensores["infrarrojo_proximidad_pct"]) * 0.7  # 100% son unos 70 cm
     return None
+
+
+class _SinCamino(Exception):
+    """Algo obliga a dejar de volver (por ejemplo, poca batería)."""
 
 
 class Explorador:
@@ -55,6 +71,9 @@ class Explorador:
         self.recorrido_cm = 0.0
         self.esquivados = 0
         self.motivo_fin = ""
+        self.modo = "explorar"  # o "volver" (al punto de partida)
+        self.llego = False
+        self._ultimos: dict = {}  # los últimos sensores leídos
 
     # --- Encender y apagar ----------------------------------------------------
 
@@ -70,6 +89,21 @@ class Explorador:
         return self.estado()
 
     def iniciar(self) -> dict:
+        """Explorar: andar solo hasta que le digan que pare."""
+        return self._arrancar("explorar")
+
+    def volver(self) -> dict:
+        """Volver al punto donde arrancó (si estaba explorando, deja de explorar)."""
+        if self.activo and self.modo != "volver":
+            self.detener()
+        return self._arrancar("volver")
+
+    def distancia_al_inicio(self) -> float:
+        o = self.cuerpo.odometria
+        x0, y0 = o.rastro[0]
+        return math.hypot(o.x - x0, o.y - y0)
+
+    def _arrancar(self, modo: str) -> dict:
         with self._candado:
             if self.activo:
                 return self.estado()
@@ -85,10 +119,12 @@ class Explorador:
             self._parar.clear()
             self.pasos, self.recorrido_cm, self.esquivados = 0, 0.0, 0
             self.motivo_fin = ""
+            self.modo, self.llego = modo, False
             self._inicio = self._fin = self._reloj()
             self._hilo = threading.Thread(target=self._bucle, name="explorar", daemon=True)
             self._hilo.start()
-        self.registro("Explorando: ando solo hasta que me digan «para».")
+        self.registro("Explorando: ando solo hasta que me digan «para»." if modo == "explorar"
+                      else "Vuelvo al punto de partida.")
         return self.estado()
 
     def detener(self, esperar_s: float = 5.0) -> bool:
@@ -115,6 +151,8 @@ class Explorador:
         fin = self._reloj() if self.activo else self._fin
         return {
             "explorando": self.activo,
+            "modo": "volviendo al punto de partida" if self.modo == "volver" else "explorando",
+            "llego_al_inicio": self.llego if self.modo == "volver" else None,
             "minutos": round(max(0.0, fin - self._inicio) / 60, 1) if self._inicio else 0.0,
             "pasos": self.pasos,
             "recorrido_cm": round(self.recorrido_cm),
@@ -131,7 +169,7 @@ class Explorador:
         motivo = ""
         try:
             self._adornos(empezando=True)
-            motivo = self._pasear()
+            motivo = self._volver() if self.modo == "volver" else self._pasear()
         except Exception as e:  # nunca dejar los motores andando por un error raro
             motivo = f"tuve un problema: {e}"
         finally:
@@ -160,6 +198,9 @@ class Explorador:
         return None
 
     def _frase_final(self, motivo: str) -> str:
+        if self.modo == "volver":
+            return ("Llegué al punto de partida." if self.llego
+                    else f"No pude volver al punto de partida: {motivo}.")
         return f"Dejo de explorar: {motivo}."
 
     def _pasear(self) -> str:
@@ -179,6 +220,7 @@ class Explorador:
                 if fin:
                     return fin
                 sensores = self.cuerpo.sensores()
+                self._ultimos = sensores
                 bateria = sensores.get("bateria_pct")
                 if bateria is not None and bateria < cfg.bateria_min_pct:
                     return f"me queda poca batería ({bateria}%)"
@@ -187,7 +229,11 @@ class Explorador:
                     raise ErrorRobot("no pude leer el sensor de distancia")
                 if self._parar.is_set():
                     break
-                if d < cfg.distancia_giro_cm:
+                if sensores.get("borde_adelante"):
+                    self._alejarse_del_borde()
+                    esquives_sin_avanzar += 1
+                    rectos = 0
+                elif d < cfg.distancia_giro_cm:
                     self._esquivar()
                     esquives_sin_avanzar += 1
                     rectos = 0
@@ -205,6 +251,12 @@ class Explorador:
                         rectos += 1
                     elif "detenido" in m.motivo:
                         break
+                    elif "me caí" in m.motivo:
+                        return m.motivo
+                    elif "borde" in m.motivo:
+                        self._alejarse_del_borde()
+                        esquives_sin_avanzar += 1
+                        rectos = 0
                     elif "obstáculo" in m.motivo:
                         self._esquivar()
                         esquives_sin_avanzar += 1
@@ -234,6 +286,13 @@ class Explorador:
         self.esquivados += 1
         libre = self.cfg.distancia_giro_cm + 10
         lado = self.azar.choice((-1, 1))
+        izq, der = self._ultimos.get("izquierda_cm"), self._ultimos.get("derecha_cm")
+        if izq is not None and der is not None:
+            # Con sensores a los lados ya sabe hacia dónde hay espacio, sin girar a mirar
+            lado = 1 if der >= izq else -1
+            if max(izq, der) >= libre:
+                self._girar(lado * 80)
+                return
         self._girar(lado * ANGULO_MIRAR)
         primero = self._medir()
         if primero >= libre or self._parar.is_set():
@@ -246,6 +305,130 @@ class Explorador:
             self._girar(2 * lado * ANGULO_MIRAR)  # el primer lado era mejor: vuelve allá
         elif segundo < self.cfg.distancia_giro_cm:
             self._girar(-lado * (180 - ANGULO_MIRAR))  # todo cerrado: media vuelta
+
+    def _alejarse_del_borde(self) -> None:
+        """Un borde adelante (una escalera): retrocede y se da la vuelta."""
+        self.esquivados += 1
+        self.registro("¡Un borde! Me alejo.")
+        if self._parar.is_set():
+            return
+        self.cuerpo.avanzar(-RETROCESO_BORDE_CM, self.cfg.velocidad)
+        self._girar(self.azar.choice((-1, 1)) * self.azar.uniform(120, 180))
+
+    def _rodear(self) -> None:
+        """Tras esquivar algo: avanza un poco por el lado libre antes de volver a apuntar."""
+        if self._parar.is_set():
+            return
+        s = self.cuerpo.sensores()
+        self._ultimos = s
+        d = distancia_al_frente(s)
+        if s.get("borde_adelante") or d is None or d <= self.cfg.distancia_giro_cm:
+            return
+        m = self.cuerpo.avanzar(min(self.cfg.paso_cm, d - self.cfg.distancia_giro_cm + 5),
+                                self.cfg.velocidad)
+        self.pasos += 1
+        self.recorrido_cm += max(0.0, m.avance_cm)
+
+    def _migas(self) -> list[tuple[float, float]]:
+        """El camino de vuelta: el recorrido al revés (por ahí ya pasó, así que está libre),
+        sin las vueltas del medio cuando pasó dos veces cerca del mismo lugar."""
+        puntos = list(self.cuerpo.odometria.rastro)
+        camino, k = [], len(puntos) - 1
+        while k > 0:
+            # El punto más antiguo cerca de este: lo que hizo entre medio era una vuelta
+            k = next(j for j in range(k) if math.dist(puntos[j], puntos[k]) <= CORTE_CM
+                     or j == k - 1)
+            camino.append(puntos[k])
+        return camino or [puntos[0]]
+
+    def _volver(self) -> str:
+        """Va al punto de partida siguiendo sus pasos al revés, esquivando lo que encuentre.
+        Si ve el camino directo despejado, va derecho."""
+        cfg, o = self.cfg, self.cuerpo.odometria
+        x0, y0 = o.rastro[0]
+        migas, i, fallos = self._migas(), 0, 0
+        for _ in range(MAX_TRAMOS_VOLVER):
+            if self._parar.is_set():
+                return "me pidieron parar"
+            if cfg.max_minutos and self._reloj() - self._inicio > cfg.max_minutos * 60:
+                return f"ya llevaba {cfg.max_minutos:g} minutos intentándolo"
+            falta = math.hypot(x0 - o.x, y0 - o.y)
+            if falta <= LLEGADA_CM:
+                self.llego = True
+                return "llegué al punto de partida"
+            while i < len(migas) - 1 and math.dist(migas[i], (o.x, o.y)) <= LLEGADA_CM:
+                i += 1  # esa miga ya quedó atrás
+            try:
+                # ¿Se ve el punto de partida, sin nada en medio? Entonces va directo.
+                directo = self._apuntar(x0, y0)
+                d = self._leer_frente()
+                if d is None:
+                    continue
+                if not (directo and d >= falta + 5):
+                    tx, ty = migas[i]
+                    self._apuntar(tx, ty)
+                    d = self._leer_frente()
+                    if d is None:
+                        continue
+                    objetivo = math.dist((tx, ty), (o.x, o.y))
+                else:
+                    objetivo = falta
+                if d < min(cfg.distancia_giro_cm, objetivo):
+                    self._esquivar()
+                    self._rodear()
+                    continue
+                m = self.cuerpo.avanzar(min(objetivo, cfg.paso_cm,
+                                            max(5.0, d - cfg.distancia_giro_cm + 5)),
+                                        cfg.velocidad)
+                self.pasos += 1
+                self.recorrido_cm += max(0.0, m.avance_cm)
+                if not m.completado:
+                    if "detenido" in m.motivo:
+                        return "me pidieron parar"
+                    if "me caí" in m.motivo:
+                        return m.motivo
+                    if "borde" in m.motivo:
+                        self._alejarse_del_borde()
+                    elif "obstáculo" in m.motivo:
+                        self._esquivar()
+                    else:
+                        self._desatascar()
+                    self._rodear()
+                fallos = 0
+            except _SinCamino as e:
+                return str(e)
+            except ErrorRobot as e:
+                fallos += 1
+                if fallos >= MAX_FALLOS:
+                    return f"no logro comunicarme con mi cuerpo ({e})"
+                self._parar.wait(1.0)
+        return "no encontré el camino de vuelta"
+
+    def _apuntar(self, x: float, y: float) -> bool:
+        """Gira hacia ese punto. False si ya está encima de él."""
+        o = self.cuerpo.odometria
+        if math.hypot(x - o.x, y - o.y) < 1:
+            return False
+        giro = normalizar_angulo(math.degrees(math.atan2(y - o.y, x - o.x)) - o.rumbo)
+        if abs(giro) > 5:
+            self._girar(giro)
+        return True
+
+    def _leer_frente(self) -> float | None:
+        """Lee los sensores: la distancia al frente, o None si hay un borde (ya se alejó)."""
+        sensores = self.cuerpo.sensores()
+        self._ultimos = sensores
+        bateria = sensores.get("bateria_pct")
+        if bateria is not None and bateria < self.cfg.bateria_min_pct:
+            raise _SinCamino(f"me queda poca batería ({bateria}%)")
+        if sensores.get("borde_adelante"):
+            self._alejarse_del_borde()
+            self._rodear()
+            return None
+        d = distancia_al_frente(sensores)
+        if d is None:
+            raise ErrorRobot("no pude leer el sensor de distancia")
+        return d
 
     def _desatascar(self) -> None:
         if self._parar.is_set():

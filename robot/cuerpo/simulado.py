@@ -55,8 +55,14 @@ class CuerpoSimulado(Cuerpo):
     tipo = "simulado"
     RADIO_CM = 8.0  # el robot se modela como un círculo
 
-    def __init__(self, paredes=None, inicio=INICIO, distancia_seguridad_cm: float = 15.0) -> None:
+    def __init__(self, paredes=None, inicio=INICIO, distancia_seguridad_cm: float = 15.0,
+                 huecos=None, sensor_piso: bool = False, sensores_lados: bool = False) -> None:
         self.paredes = list(HABITACION if paredes is None else paredes)
+        # Huecos = zonas sin piso (una escalera hacia abajo): (x0, y0, x1, y1)
+        self.huecos = list(huecos or [])
+        self.sensor_piso = sensor_piso  # un sensor de color mirando al piso, al frente
+        self.sensores_lados = sensores_lados
+        self.caido = False  # si alguna vez el robot quedó encima de un hueco
         self.odometria = Odometria(*inicio)
         self.seguridad = distancia_seguridad_cm
         self.emocion = "neutral"
@@ -71,6 +77,16 @@ class CuerpoSimulado(Cuerpo):
         frente = (x + self.RADIO_CM * u[0], y + self.RADIO_CM * u[1])
         distancias = [d for pared in self.paredes if (d := _rayo(frente, u, pared)) is not None]
         return min(distancias + [ALCANCE_SONAR])
+
+    def _sin_piso(self, x: float, y: float) -> bool:
+        return any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in self.huecos)
+
+    def _ve_borde(self, x: float, y: float, rumbo: float) -> bool:
+        """El sensor del piso va al frente, un poco por delante de las ruedas."""
+        r = math.radians(rumbo)
+        alcance = self.RADIO_CM + 3
+        return self.sensor_piso and self._sin_piso(x + alcance * math.cos(r),
+                                                   y + alcance * math.sin(r))
 
     def _choca(self, x: float, y: float) -> bool:
         return any(_distancia_a_segmento((x, y), p) < self.RADIO_CM for p in self.paredes)
@@ -88,14 +104,24 @@ class CuerpoSimulado(Cuerpo):
 
     def sensores(self) -> dict:
         o = self.odometria
-        return {"ultrasonido_cm": round(self._sonar(o.x, o.y, o.rumbo), 1),
-                "tacto_presionado": self._choque,
-                "giroscopio_grados": round(o.rumbo, 1),
-                "bateria_pct": 100}
+        datos = {"ultrasonido_cm": round(self._sonar(o.x, o.y, o.rumbo), 1),
+                 "tacto_presionado": self._choque,
+                 "giroscopio_grados": round(o.rumbo, 1),
+                 "bateria_pct": 100}
+        if self.sensores_lados:
+            datos["izquierda_cm"] = round(self._sonar(o.x, o.y, o.rumbo - 90), 1)
+            datos["derecha_cm"] = round(self._sonar(o.x, o.y, o.rumbo + 90), 1)
+        if self.sensor_piso:
+            borde = self._ve_borde(o.x, o.y, o.rumbo)
+            datos["piso_reflejo_pct"] = 0 if borde else 40
+            datos["borde_adelante"] = borde
+        return datos
 
     def avanzar(self, cm: float, velocidad: int = 40) -> Movimiento:
         validar_rango(cm, MAX_AVANCE_CM, "cm")
         o = self.odometria
+        if cm > 0 and self._ve_borde(o.x, o.y, o.rumbo):
+            return Movimiento(False, "hay un borde adelante (no veo piso), no avanzo")
         if cm > 0 and (d := self._sonar(o.x, o.y, o.rumbo)) < self.seguridad:
             return Movimiento(False, f"hay un obstáculo a {d:.0f} cm, no avanzo")
         self._parar.clear()
@@ -110,6 +136,9 @@ class CuerpoSimulado(Cuerpo):
                 break
             x = o.x + signo * recorrido * u[0]
             y = o.y + signo * recorrido * u[1]
+            if cm > 0 and self._ve_borde(x, y, o.rumbo):
+                motivo = "borde: no hay piso adelante"
+                break
             if cm > 0 and (d := self._sonar(x, y, o.rumbo)) < self.seguridad:
                 motivo = f"obstáculo a {d:.0f} cm"
                 break
@@ -119,6 +148,10 @@ class CuerpoSimulado(Cuerpo):
                 motivo = "choque: se presionó el sensor de tacto"
                 break
             recorrido += paso
+            if self._sin_piso(o.x + signo * recorrido * u[0], o.y + signo * recorrido * u[1]):
+                self.caido = True  # se fue por la escalera: las pruebas verifican que nunca pase
+                motivo = "me caí por un borde"
+                break
         avance = signo * recorrido
         o.avanzar(avance)
         return Movimiento(motivo == "ok", motivo, avance_cm=round(avance, 1))

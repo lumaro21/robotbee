@@ -34,6 +34,15 @@ hablar = true
 # Ojos, batería y lo que está haciendo en la pantalla del EV3 (con el botón de atrás vuelve su menú)
 pantalla = true
 
+# Sensores opcionales para andar solo con más seguridad: el puerto ("1" a "4"), vacío = no hay.
+# Sensor de color al frente, mirando al piso a 1-2 cm: frena solo ante escaleras y bordes.
+sensor_piso = ""
+piso_minimo_pct = 3     # luz reflejada por debajo de esto = no hay piso
+# Si tienes más de un sensor de distancia: cuál mira al frente y cuáles a los lados.
+sensor_frente = ""
+sensor_izquierda = ""
+sensor_derecha = ""
+
 [celular]
 # El iPhone es la cara del robot: muestra los ojos y ve con su cámara.
 activado = true
