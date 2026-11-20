@@ -177,3 +177,37 @@ def test_instalar_guarda_la_ip_nueva(monkeypatch):
     assert cfg.ev3.ip == "172.20.10.3" and guardadas == [("ev3", "ip", "172.20.10.3")]
     instalar.usar_ip(cfg, "172.20.10.3", avisar=lambda *_: None)
     assert len(guardadas) == 1  # misma IP: no reescribe nada
+
+
+def test_ssh_reintenta_si_el_ev3_corta_la_conexion(monkeypatch):
+    import subprocess
+
+    respuestas = [
+        subprocess.CompletedProcess([], 255, "", "client_loop: send disconnect: Connection reset by peer"),
+        subprocess.CompletedProcess([], 255, "", "Connection to 1.2.3.4 port 22 timed out"),
+        subprocess.CompletedProcess([], 0, "ok\n", ""),
+    ]
+    monkeypatch.setattr(instalar.subprocess, "run", lambda *a, **k: respuestas.pop(0))
+    monkeypatch.setattr(instalar.time, "sleep", lambda s: None)
+    monkeypatch.setattr(instalar, "_opciones_ssh", lambda: [])
+    cfg = Config()
+    cfg.ev3.ip = "1.2.3.4"
+    assert instalar.ssh(cfg, "echo ok") == "ok" and respuestas == []
+
+
+def test_ssh_no_reintenta_un_error_del_comando(monkeypatch):
+    import subprocess
+
+    llamadas = []
+
+    def falla(*a, **k):
+        llamadas.append(1)
+        return subprocess.CompletedProcess([], 1, "", "chmod: no such file")
+
+    monkeypatch.setattr(instalar.subprocess, "run", falla)
+    monkeypatch.setattr(instalar, "_opciones_ssh", lambda: [])
+    cfg = Config()
+    cfg.ev3.ip = "1.2.3.4"
+    with pytest.raises(instalar.ErrorInstalacion, match="no such file"):
+        instalar.ssh(cfg, "chmod x")
+    assert len(llamadas) == 1

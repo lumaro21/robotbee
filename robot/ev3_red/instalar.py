@@ -42,17 +42,38 @@ class ErrorInstalacion(Exception):
 
 
 def _opciones_ssh() -> list[str]:
-    # ServerAlive: si el EV3 se apaga a mitad de camino, SSH se rinde en ~15 s en vez de colgarse.
-    # ConnectTimeout generoso: con el EV3 ocupado o por el hotspot, saludar tarda más de 10 s.
-    return ["-i", str(asegurar_llave_ssh()), "-o", "BatchMode=yes", "-o", "ConnectTimeout=30",
-            "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
+    # ServerAlive: si el EV3 se apaga a mitad de camino, SSH se rinde en ~1 minuto en vez de
+    # colgarse. No menos: recién encendido, el EV3 tarda >15 s en contestar y se cortaba solo.
+    # ConnectTimeout generoso: con el EV3 ocupado, entrar tarda hasta ~20 s.
+    return ["-i", str(asegurar_llave_ssh()), "-o", "BatchMode=yes", "-o", "ConnectTimeout=60",
+            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
             "-o", f"UserKnownHostsFile={HOSTS_CONOCIDOS}", "-o", "StrictHostKeyChecking=accept-new"]
 
 
-def ssh(cfg: Config, comando: str, timeout_s: float = 60) -> str:
+CORTES = ("timed out", "reset by peer", "connection closed", "broken pipe", "banner exchange")
+INTENTOS = 3  # el EV3 recién encendido corta conexiones a veces: se reintenta (todo es repetible)
+
+
+def _correr(orden: list[str], timeout_s: float):
+    """Corre ssh o scp; si la conexión se corta (no un error del comando), reintenta."""
+    for intento in range(1, INTENTOS + 1):
+        try:
+            r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            if intento == INTENTOS:
+                raise ErrorInstalacion(f"El EV3 no respondió en {timeout_s:.0f} s.")
+            continue
+        cortada = r.returncode == 255 and any(c in r.stderr.lower() for c in CORTES)
+        if r.returncode == 0 or not cortada or intento == INTENTOS:
+            return r
+        time.sleep(3)
+    return r
+
+
+def ssh(cfg: Config, comando: str, timeout_s: float = 150) -> str:
     destino = f"{cfg.ev3.usuario_ssh}@{cfg.ev3.ip}"
-    r = subprocess.run(["ssh", *_opciones_ssh(), destino, comando], capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", timeout=timeout_s)
+    r = _correr(["ssh", *_opciones_ssh(), destino, comando], timeout_s)
     if r.returncode != 0:
         raise ErrorInstalacion(f"Falló en el EV3: {comando}\n{r.stderr.strip()}")
     return r.stdout.strip()
@@ -60,9 +81,7 @@ def ssh(cfg: Config, comando: str, timeout_s: float = 60) -> str:
 
 def scp(cfg: Config, archivos: list[Path], carpeta_remota: str) -> None:
     destino = f"{cfg.ev3.usuario_ssh}@{cfg.ev3.ip}:{carpeta_remota}/"
-    r = subprocess.run(["scp", *_opciones_ssh(), *map(str, archivos), destino],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=120)
+    r = _correr(["scp", *_opciones_ssh(), *map(str, archivos), destino], 240)
     if r.returncode != 0:
         raise ErrorInstalacion(f"No pude copiar archivos al EV3:\n{r.stderr.strip()}")
 
