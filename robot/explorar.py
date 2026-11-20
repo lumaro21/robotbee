@@ -25,6 +25,7 @@ import time
 
 from robot.config import ConfigExplorar
 from robot.cuerpo.base import ErrorRobot, normalizar_angulo
+from robot.vision.lugares import a_lugar, con_articulo
 
 ANGULO_MIRAR = 60  # cuánto gira para mirar a cada lado cuando algo le cierra el paso
 RETROCESO_CM = 8  # tras un choque: poco, porque no ve hacia atrás
@@ -32,6 +33,7 @@ MAX_FALLOS = 3  # errores seguidos hablando con el cuerpo antes de rendirse
 MAX_ESQUIVES_SIN_AVANZAR = 5  # si da vueltas sin poder avanzar, está encerrado
 RETROCESO_BORDE_CM = 10  # ante un borde: hacia atrás es seguro, de ahí venía
 LLEGADA_CM = 15  # al volver, tan cerca del punto de partida ya cuenta como llegar
+LLEGADA_LUGAR_CM = 40  # un lugar (la cocina) es una zona, no un punto exacto
 MAX_TRAMOS_VOLVER = 200
 CORTE_CM = 25  # al volver: si el camino pasó dos veces por aquí, se salta la vuelta del medio
 
@@ -74,6 +76,7 @@ class Explorador:
         self.modo = "explorar"  # o "volver" (al punto de partida)
         self.llego = False
         self._ultimos: dict = {}  # los últimos sensores leídos
+        self.destino: dict | None = None  # al ir a un lugar: {"lugar", "x_cm", "y_cm"}
 
     # --- Encender y apagar ----------------------------------------------------
 
@@ -97,6 +100,25 @@ class Explorador:
         if self.activo and self.modo != "volver":
             self.detener()
         return self._arrancar("volver")
+
+    def ir_a(self, lugar: str) -> dict:
+        """Ir a un lugar del mapa de la casa ("cocina"). Necesita el mapa (robot.mapa_casa)."""
+        mapa = getattr(self.cuerpo, "mapa_casa", None)
+        if mapa is None:
+            raise ErrorRobot("No tengo el mapa de la casa activado.")
+        from robot.vision.lugares import interpretar
+        nombre = interpretar(lugar) or " ".join(lugar.lower().split())
+        o = self.cuerpo.odometria
+        destino = mapa.donde_esta(nombre, (o.x, o.y))
+        if destino is None:
+            conocidos = sorted({l["lugar"] for l in mapa.lugares})
+            raise ErrorRobot(f"Todavía no sé dónde queda {con_articulo(nombre)}. " + (
+                f"En el mapa tengo: {', '.join(conocidos)}." if conocidos
+                else "Pídeme primero que explore la casa para aprenderla."))
+        if self.activo:
+            self.detener()
+        self.destino = destino
+        return self._arrancar("ir")
 
     def distancia_al_inicio(self) -> float:
         o = self.cuerpo.odometria
@@ -125,7 +147,9 @@ class Explorador:
             self._hilo.start()
         self.registro({"explorar": "Explorando: ando solo hasta que me digan «para».",
                        "volver": "Vuelvo al punto de partida.",
-                       "seguir": "Siguiendo a una persona."}.get(modo, f"Modo {modo}."))
+                       "seguir": "Siguiendo a una persona.",
+                       "ir": f"Voy {a_lugar((self.destino or {}).get('lugar', '?'))}."
+                       }.get(modo, f"Modo {modo}."))
         return self.estado()
 
     def detener(self, esperar_s: float = 5.0) -> bool:
@@ -152,8 +176,10 @@ class Explorador:
         fin = self._reloj() if self.activo else self._fin
         return {
             "explorando": self.activo,
-            "modo": "volviendo al punto de partida" if self.modo == "volver" else "explorando",
-            "llego_al_inicio": self.llego if self.modo == "volver" else None,
+            "modo": {"volver": "volviendo al punto de partida",
+                     "ir": f"yendo {a_lugar((self.destino or {}).get('lugar', '?'))}"
+                     }.get(self.modo, "explorando"),
+            "llego": self.llego if self.modo in ("volver", "ir") else None,
             "minutos": round(max(0.0, fin - self._inicio) / 60, 1) if self._inicio else 0.0,
             "pasos": self.pasos,
             "recorrido_cm": round(self.recorrido_cm),
@@ -170,7 +196,8 @@ class Explorador:
         motivo = ""
         try:
             self._adornos(empezando=True)
-            tareas = {"explorar": self._pasear, "volver": self._volver, **self._otras_tareas()}
+            tareas = {"explorar": self._pasear, "volver": self._volver, "ir": self._ir,
+                      **self._otras_tareas()}
             motivo = tareas[self.modo]()
         except Exception as e:  # nunca dejar los motores andando por un error raro
             motivo = f"tuve un problema: {e}"
@@ -185,7 +212,7 @@ class Explorador:
                 except ErrorRobot:
                     pass
             self._adornos(empezando=False)
-            que = {"volver": "volver", "seguir": "seguir"}.get(self.modo, "explorar")
+            que = {"volver": "volver", "seguir": "seguir", "ir": "ir"}.get(self.modo, "explorar")
             self.registro(f"Dejé de {que} ({self.motivo_fin}): {self.pasos} pasos, "
                           f"{round(self.recorrido_cm)} cm, {self.esquivados} obstáculos esquivados.")
             if not pedido:
@@ -205,6 +232,10 @@ class Explorador:
         return None
 
     def _frase_final(self, motivo: str) -> str:
+        if self.modo == "ir":
+            lugar = a_lugar((self.destino or {}).get("lugar", "?"))
+            return (f"Llegué {lugar}." if self.llego
+                    else f"No pude llegar {lugar}: {motivo}.")
         if self.modo == "volver":
             return ("Llegué al punto de partida." if self.llego
                     else f"No pude volver al punto de partida: {motivo}.")
@@ -351,56 +382,77 @@ class Explorador:
     def _volver(self) -> str:
         """Va al punto de partida siguiendo sus pasos al revés, esquivando lo que encuentre.
         Si ve el camino directo despejado, va derecho."""
+        x0, y0 = self.cuerpo.odometria.rastro[0]
+        return self._navegar(x0, y0, self._migas(), LLEGADA_CM, "llegué al punto de partida",
+                             "no encontré el camino de vuelta")
+
+    def _ir(self) -> str:
+        """Va a un lugar del mapa (la cocina...) por la ruta que calcula el mapa; si algo le
+        cierra el paso, el mapa lo aprende y calcula otra ruta."""
+        x, y = self.destino["x_cm"], self.destino["y_cm"]
+        mapa, o = self.cuerpo.mapa_casa, self.cuerpo.odometria
+
+        def ruta():
+            return mapa.ruta((o.x, o.y), (x, y)) or [(x, y)]
+
+        return self._navegar(x, y, ruta(), LLEGADA_LUGAR_CM,
+                             f"llegué {a_lugar(self.destino['lugar'])}",
+                             "no encontré el camino", replanear=ruta)
+
+    def _navegar(self, x0: float, y0: float, migas: list, llegada: float, al_llegar: str,
+                 sin_camino: str, replanear=None) -> str:
+        """Va a (x0, y0) pasando por las migas (puntos intermedios). Con replanear, cada vez
+        que algo le cierra el paso pide puntos nuevos."""
         cfg, o = self.cfg, self.cuerpo.odometria
-        x0, y0 = o.rastro[0]
-        migas, i, fallos = self._migas(), 0, 0
+        i, fallos = 0, 0
         for _ in range(MAX_TRAMOS_VOLVER):
             if self._parar.is_set():
                 return "me pidieron parar"
             if cfg.max_minutos and self._reloj() - self._inicio > cfg.max_minutos * 60:
                 return f"ya llevaba {cfg.max_minutos:g} minutos intentándolo"
             falta = math.hypot(x0 - o.x, y0 - o.y)
-            if falta <= LLEGADA_CM:
+            if falta <= llegada:
                 self.llego = True
-                return "llegué al punto de partida"
+                return al_llegar
             while i < len(migas) - 1 and math.dist(migas[i], (o.x, o.y)) <= LLEGADA_CM:
                 i += 1  # esa miga ya quedó atrás
+            bloqueado = False
             try:
-                # ¿Se ve el punto de partida, sin nada en medio? Entonces va directo.
+                # ¿Se ve el destino, sin nada en medio? Entonces va directo.
                 directo = self._apuntar(x0, y0)
                 d = self._leer_frente()
-                if d is None:
-                    continue
-                if not (directo and d >= falta + 5):
+                if d is not None and not (directo and d >= falta + 5):
                     tx, ty = migas[i]
                     self._apuntar(tx, ty)
                     d = self._leer_frente()
-                    if d is None:
-                        continue
                     objetivo = math.dist((tx, ty), (o.x, o.y))
                 else:
                     objetivo = falta
-                if d < min(cfg.distancia_giro_cm, objetivo):
+                if d is None:  # había un borde: ya se alejó
+                    bloqueado = True
+                elif d < min(cfg.distancia_giro_cm, objetivo):
                     self._esquivar()
                     self._rodear()
-                    continue
-                m = self.cuerpo.avanzar(min(objetivo, cfg.paso_cm,
-                                            max(5.0, d - cfg.distancia_giro_cm + 5)),
-                                        cfg.velocidad)
-                self.pasos += 1
-                self.recorrido_cm += max(0.0, m.avance_cm)
-                if not m.completado:
-                    if "detenido" in m.motivo:
-                        return "me pidieron parar"
-                    if "me caí" in m.motivo:
-                        return m.motivo
-                    if "borde" in m.motivo:
-                        self._alejarse_del_borde()
-                    elif "obstáculo" in m.motivo:
-                        self._esquivar()
-                    else:
-                        self._desatascar()
-                    self._rodear()
+                    bloqueado = True
+                else:
+                    m = self.cuerpo.avanzar(min(objetivo, cfg.paso_cm,
+                                                max(5.0, d - cfg.distancia_giro_cm + 5)),
+                                            cfg.velocidad)
+                    self.pasos += 1
+                    self.recorrido_cm += max(0.0, m.avance_cm)
+                    if not m.completado:
+                        if "detenido" in m.motivo:
+                            return "me pidieron parar"
+                        if "me caí" in m.motivo:
+                            return m.motivo
+                        if "borde" in m.motivo:
+                            self._alejarse_del_borde()
+                        elif "obstáculo" in m.motivo:
+                            self._esquivar()
+                        else:
+                            self._desatascar()
+                        self._rodear()
+                        bloqueado = True
                 fallos = 0
             except _SinCamino as e:
                 return str(e)
@@ -409,7 +461,9 @@ class Explorador:
                 if fallos >= MAX_FALLOS:
                     return f"no logro comunicarme con mi cuerpo ({e})"
                 self._parar.wait(1.0)
-        return "no encontré el camino de vuelta"
+            if bloqueado and replanear is not None:
+                migas, i = replanear(), 0
+        return sin_camino
 
     def _apuntar(self, x: float, y: float) -> bool:
         """Gira hacia ese punto. False si ya está encima de él."""

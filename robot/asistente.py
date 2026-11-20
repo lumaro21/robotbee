@@ -44,7 +44,7 @@ QUE_ESTOY_HACIENDO = {
     "olvidar_cara": "Olvidando esa cara", "explorar": "Preparándome para explorar",
     "buscar_persona": "Preparándome para buscar",
     "volver_al_inicio": "Preparándome para volver",
-    "seguir_persona": "Preparándome para seguirte", "lugares_vistos": "Recordando la casa",
+    "seguir_persona": "Preparándome para seguirte", "ir_a": "Calculando el camino", "lugares_vistos": "Recordando la casa",
 }
 
 

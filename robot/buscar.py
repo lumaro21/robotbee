@@ -124,6 +124,13 @@ class Buscador(Explorador):
     def _otras_tareas(self) -> dict:
         return {"seguir": self._seguir}
 
+    def ir_a(self, lugar: str) -> dict:
+        if self.activo:
+            self.detener()
+        self.buscando, self.objetivo, self.encontrado = False, None, None
+        self.cfg = self._cfg_explorar
+        return super().ir_a(lugar)
+
     def volver(self) -> dict:
         if not self.activo or self.modo != "volver":
             if self.activo:
@@ -227,20 +234,39 @@ class Buscador(Explorador):
         threading.Thread(target=reconocer, name="lugar", daemon=True).start()
 
     def anotar_lugar(self, lugar: str, x: float, y: float) -> bool:
-        """Anota un lugar en esa posición (si no estaba ya anotado cerca). True si es nuevo."""
+        """Anota un lugar en esa posición (si no estaba ya anotado cerca). True si es nuevo.
+        Con el mapa de la casa, queda guardado en él (y sirve otro día)."""
+        mapa = getattr(self.cuerpo, "mapa_casa", None)
+        if mapa is not None:
+            nuevo = mapa.anotar_lugar(lugar, x, y)
+            if nuevo:
+                self.registro(f"Lugar reconocido: {lugar} ({round(x)}, {round(y)} cm).")
+            return nuevo
         with self._candado_lugares:
-            for l in self.lugares:
+            for l in self._lugares:
                 if l["lugar"] == lugar and math.dist((l["x_cm"], l["y_cm"]), (x, y)) < MISMO_LUGAR_CM:
                     return False
-            self.lugares.append({"lugar": lugar, "x_cm": round(x), "y_cm": round(y)})
+            self._lugares.append({"lugar": lugar, "x_cm": round(x), "y_cm": round(y)})
         self.registro(f"Lugar reconocido: {lugar} ({round(x)}, {round(y)} cm).")
         return True
 
+    @property
+    def lugares(self) -> list[dict]:
+        mapa = getattr(self.cuerpo, "mapa_casa", None)
+        return mapa.lugares if mapa is not None else self._lugares
+
+    @lugares.setter
+    def lugares(self, valor) -> None:
+        self._lugares = valor
+
     def lugares_vistos(self) -> dict:
         o = self.cuerpo.odometria
+        mapa = getattr(self.cuerpo, "mapa_casa", None)
+        cerca = mapa.lugar_cercano(o.x, o.y) if mapa is not None else None
         return {"lugares": list(self.lugares),
+                "cerca_de": cerca,
                 "estoy_en": {"x_cm": round(o.x), "y_cm": round(o.y)},
-                "nota": "Posiciones respecto al punto donde arrancó el programa."}
+                "nota": "Posiciones en cm respecto a la base (donde arrancó el robot)."}
 
     def _revisar(self) -> str | None:
         if self.modo == "explorar":

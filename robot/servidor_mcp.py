@@ -134,6 +134,14 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
             explorando, deja de explorar). Responde enseguida; al llegar lo dice en voz alta."""
             return await en_hilo(explorador.volver)
 
+    if explorador is not None and hasattr(cuerpo, "mapa_casa"):
+        @servidor.tool(structured_output=True)
+        async def ir_a(lugar: str) -> dict[str, Any]:
+            """Va a un lugar de la casa que ya conoce (cocina, sala, baño...) por la ruta del
+            mapa, esquivando obstáculos. Responde enseguida; al llegar lo dice en voz alta.
+            mapa() muestra el mapa de la casa y los lugares que conoce."""
+            return await en_hilo(explorador.ir_a, lugar)
+
     if explorador is not None and hasattr(explorador, "seguir"):
         @servidor.tool(structured_output=True)
         async def seguir_persona(nombre: str = "") -> dict[str, Any]:

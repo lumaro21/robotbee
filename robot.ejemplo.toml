@@ -129,6 +129,13 @@ distancia_llegada_cm = 50   # se detiene a esta distancia de la persona
 campo_vision_grados = 60    # lo que abarca la cámara del iPhone de lado a lado
 camara_espejo = false       # true si al ver a la persona gira para el lado contrario
 
+[mapa]
+# El robot aprende el mapa de la casa al moverse y lo guarda en datos/mapa_casa.json.
+# Para que sirva de un día para otro, enciéndelo siempre en el mismo sitio (su base) y
+# mirando hacia el mismo lado. "Olvida el mapa" lo borra.
+activado = true
+celda_cm = 10
+
 [caras]
 # Saluda por el nombre a las caras que aprendió ("aprende mi cara, soy Luisa")
 saludar = true
