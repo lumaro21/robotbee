@@ -52,13 +52,20 @@ _EXPLORAR = re.compile(
 _DEJAR_EXPLORAR = re.compile(
     r"^(?:ya\s+)?(?:deja de|para de|termina de|no sigas|ya no|basta de|suficiente de)\s+"
     r"(?:explorar|explores|recorrer|recorras|pasear|pasees|andar|andes|caminar|camines|"
-    r"moverte|te muevas)(?:\s+(?:por\s+)?" + _LUGAR + r")?(?:\s+sol[oa])?(?:\s+por favor)?$")
+    r"moverte|te muevas|seguirme|me sigas|seguir|seguirla|seguirlo|perseguirme)(?:\s+(?:por\s+)?" + _LUGAR + r")?(?:\s+sol[oa])?(?:\s+por favor)?$")
 _VOLVER = re.compile(
     r"^(?:por favor\s+)?(?:(?:puedes|quiero que)\s+)?"
     r"(?:vuelve|vuelvete|vuelvas|volver|regresa|regresate|regreses|regresar|devuelvete)"
     r"(?:\s+(?:a casa|a tu casa|al inicio|al principio|al punto de partida|a la base|"
     r"a donde empezaste|a donde saliste|de donde saliste|a donde estabas|a tu sitio|"
     r"a tu lugar|al comienzo))?(?:\s+por favor)?$")
+_SEGUIRME = re.compile(
+    r"^(?:por favor\s+)?(?:(?:puedes|quiero que)\s+)?(?:sigueme|sigame|me sigas|seguirme|"
+    r"ven conmigo|vente conmigo|acompaname|me acompanes|ven detras de mi|ven tras de mi)"
+    r"(?:\s+por favor)?$")
+_SEGUIR_A = re.compile(
+    r"^(?:por favor\s+)?(?:sigue a|sigas a|seguir a|acompana a|acompanes a)\s+"
+    r"(?P<quien>[a-z]+(?: [a-z]+)?)(?:\s+por favor)?$")
 _BUSCAR = re.compile(
     r"^(?:por favor\s+)?(?:(?:puedes|quiero que|ve a|anda a|vete a|sal a)\s+)?"
     r"(?:busca|buscar|busques|buscame|encuentra|encontrar|encuentres|encuentrame)\s+a\s+"
@@ -103,6 +110,11 @@ def interpretar(texto: str) -> tuple[str, object] | None:
     m = _BUSCAR.match(t)
     if m:
         return "buscar", m.group("quien")
+    if _SEGUIRME.match(t):
+        return "seguir", None
+    m = _SEGUIR_A.match(t)
+    if m:
+        return "seguir", m.group("quien")
     if _EXPLORAR.match(t):
         # "anda" o "camina" solos son ambiguos; con "solo" o un lugar sí es explorar
         if not re.match(r"^(?:anda|andar|camina|caminar|muevete|moverte)$", t):
@@ -173,13 +185,20 @@ class ComandosLocales:
             return None
         if accion in ("cambiar_modelo", "consultar_modelo"):
             return self._modelo(accion, dato)
-        if accion == "buscar":
+        if accion in ("buscar", "seguir"):
             b = self.explorador
-            if b is None or not hasattr(b, "buscar"):
+            if b is None or not hasattr(b, accion):
                 return None
             if not b.es_cualquiera(dato) and b.conoce(dato) is None:
                 return None  # no es una cara que conozca: quizá es otra cosa, que lo vea Claude
         try:
+            if accion == "seguir":
+                b.seguir(dato)
+                if b.seguir_a:
+                    return (f"¡Voy a seguir a {b.seguir_a}! Que me mire un momento para "
+                            "reconocer su ropa.")
+                return ("¡Te sigo! Mírame un momento para reconocer tu ropa, y dime «para» "
+                        "cuando quieras que me detenga.")
             if accion == "buscar":
                 b.buscar(dato)
                 quien = "a alguien" if b.objetivo is None else f"a {b.objetivo}"
@@ -196,8 +215,11 @@ class ComandosLocales:
                 self.explorador.volver()
                 return "¡Vuelvo al punto de partida! Dime «para» si quieres que me detenga."
             if accion == "dejar_explorar":
-                return ("Listo, dejo de explorar." if self.explorador.detener()
-                        else "No estaba explorando.")
+                modo = getattr(self.explorador, "modo", "explorar")
+                if not self.explorador.detener():
+                    return "No estaba explorando."
+                return {"seguir": "Listo, dejo de seguirte.",
+                        "volver": "Listo, me quedo aquí."}.get(modo, "Listo, dejo de explorar.")
             if accion == "hora":
                 return hora_hablada(self._reloj())
             if accion == "fecha":

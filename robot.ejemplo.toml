@@ -116,6 +116,9 @@ velocidad = 30          # de 5 a 100: despacio, para que alcance a frenar
 distancia_giro_cm = 30  # si ve algo más cerca que esto, busca otro camino
 max_minutos = 30        # por seguridad se detiene solo después de este rato (0 = nunca)
 bateria_min_pct = 15    # con menos batería que esto, deja de explorar
+# Cada tantos pasos le muestra una foto a Claude Haiku para anotar en qué parte de la casa
+# está (cocina, sala...). Cuesta una fracción de centavo por foto. 0 = no.
+reconocer_lugares_cada_pasos = 10
 
 [buscar]
 # "RobotBee, busca a Lu" (una cara aprendida) o "busca a alguien": explora mirando con la
