@@ -153,6 +153,21 @@ lugar donde arrancó el programa: sigue sus pasos al revés, saltándose las vue
 directo si ve el camino despejado. Las cuentas de lo que se movió (odometría) acumulan
 un poco de error, así que en recorridos largos puede quedar a unos centímetros.
 
+### Sígueme
+
+"Hey RobotBee, sígueme" (o "ven conmigo", "sigue a Lu"): mírale un momento para que vea
+tu cara y aprenda los colores de tu ropa; después va detrás de ti aunque camines de
+espaldas, y te espera a medio metro. Si te pierde de vista, gira buscándote; si no te
+encuentra, lo dice. "Deja de seguirme" o "¡para!" lo detienen. Corre en el PC, sin
+créditos. Funciona mejor con ropa de color (no gris ni negra) y buena luz.
+
+### Las partes de la casa
+
+Mientras explora, cada 10 pasos le muestra una foto a Claude Haiku para anotar en qué
+parte de la casa está (cocina, sala, pasillo...), con su posición. Cuesta una fracción de
+centavo por foto (`reconocer_lugares_cada_pasos` en `[explorar]`; 0 = apagado). Claude
+lo consulta con la herramienta `lugares_vistos`.
+
 ### Buscar a alguien
 
 "Hey RobotBee, busca a Lu" (una cara que ya aprendió) o "busca a alguien". Explora igual,

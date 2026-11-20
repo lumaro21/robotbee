@@ -110,6 +110,9 @@ class ConfigExplorar:
     distancia_giro_cm: float = 30.0  # si ve algo más cerca que esto, busca otro camino
     max_minutos: float = 30.0  # por seguridad se detiene solo después de este rato (0 = nunca)
     bateria_min_pct: int = 15  # con menos batería que esto, deja de explorar
+    # Cada tantos pasos le muestra una foto a Claude Haiku para anotar en qué parte de la
+    # casa está (cocina, sala...). Cuesta una fracción de centavo por foto. 0 = no.
+    reconocer_lugares_cada_pasos: int = 10
 
 
 @dataclass

@@ -185,6 +185,9 @@ def main(argv=None) -> int:
                           busqueda=cfg.busqueda if cfg.busqueda.activada else None)
         hoy = gasto.hoy()
         celular.gasto_hoy = hoy["usd"]
+        if cfg.explorar.reconocer_lugares_cada_pasos:
+            from robot.vision.lugares import Etiquetador
+            explorador.etiquetador = Etiquetador(cliente, gasto=gasto, registro=registro)
         registro(f"Cerebro: {cfg.voz.modelo_claude} (esfuerzo {cfg.voz.esfuerzo}), "
                  f"{len(cerebro.herramientas)} herramientas · gastado hoy: "
                  f"${hoy['usd']:.2f} en {hoy['respuestas']} respuestas")

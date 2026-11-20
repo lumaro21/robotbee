@@ -134,6 +134,20 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
             explorando, deja de explorar). Responde enseguida; al llegar lo dice en voz alta."""
             return await en_hilo(explorador.volver)
 
+    if explorador is not None and hasattr(explorador, "seguir"):
+        @servidor.tool(structured_output=True)
+        async def seguir_persona(nombre: str = "") -> dict[str, Any]:
+            """Sigue a una persona por la casa: aprende los colores de su ropa cuando lo mira
+            y va detrás de ella, aunque camine de espaldas. nombre vacío = a quien lo mire
+            primero. Lo maneja el PC, sin gastar créditos; se detiene con detener()."""
+            return await en_hilo(explorador.seguir, nombre or None)
+
+        @servidor.tool(structured_output=True)
+        async def lugares_vistos() -> dict[str, Any]:
+            """Las partes de la casa que reconoció al explorar (cocina, sala...) y dónde
+            están, respecto al punto donde arrancó; y dónde está ahora."""
+            return explorador.lugares_vistos()
+
     if explorador is not None and hasattr(explorador, "buscar"):
         @servidor.tool(structured_output=True)
         async def buscar_persona(nombre: str = "") -> dict[str, Any]:

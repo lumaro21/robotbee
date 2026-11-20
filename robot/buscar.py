@@ -11,17 +11,23 @@ Todo corre en este PC (las caras se reconocen con OpenCV): no gasta créditos de
 from __future__ import annotations
 
 import dataclasses
+import math
+import threading
 
 from robot.comandos import normalizar
 from robot.config import ConfigBuscar, ConfigExplorar
 from robot.cuerpo.base import ErrorRobot
-from robot.explorar import Explorador
+from robot.explorar import Explorador, distancia_al_frente
+from robot.vision.seguimiento import ErrorSeguimiento, Seguimiento
 
 VISTAS_POR_VUELTA = 8  # una vuelta completa = 8 giros de 45°
 TAMANO_CERCA = 0.2  # una cara que ocupa la quinta parte de la foto está a menos de un metro
 TAMANO_A_MANO = 0.1  # más pequeña que esto, está a más de metro y medio: lo de enfrente no es ella
 MAX_FALLOS_CAMARA = 3
 MAX_ACERCAMIENTOS = 8
+ALTO_CERCA = 0.75  # si su ropa ocupa tanto de la foto, ya está muy cerca: espera ahí
+MAX_VUELTAS_PERDIDO = 8  # perdida de vista: gira 45° cada vez, hasta dar una vuelta entera
+MISMO_LUGAR_CM = 150  # dos anotaciones del mismo lugar a menos de esto son una sola
 PALABRAS_ALGUIEN = {"alguien", "una persona", "personas", "gente", "quien sea", "cualquiera",
                     "alguna persona"}
 
@@ -42,6 +48,14 @@ class Buscador(Explorador):
         self._ultima_vuelta = 0
         self._fallos_camara = 0
         self._motivo_camara = ""
+        self.seguir_a: str | None = None  # a quién sigue (None = a quien lo mire primero)
+        self.siguiendo: str | None = None  # a quién reconoció al empezar a seguir
+        # Lugares de la casa que reconoció al explorar: [{"lugar": "cocina", "x_cm", "y_cm"}]
+        self.etiquetador = None  # robot.vision.lugares.Etiquetador (se pone si hay clave)
+        self.lugares: list[dict] = []
+        self._candado_lugares = threading.Lock()
+        self._ultimo_lugar = 0
+        self._anotando = False
 
     # --- Encender -------------------------------------------------------------
 
@@ -90,6 +104,26 @@ class Buscador(Explorador):
             self.cfg = self._cfg_explorar
         return super().iniciar()
 
+    def seguir(self, nombre: str | None = None) -> dict:
+        """Sigue a una persona: a esa (si se dice el nombre) o a la primera que lo mire."""
+        if self.caras is None or self.celular is None:
+            raise ErrorRobot("Para seguir a alguien necesito la cámara del iPhone y los modelos "
+                             "de caras de este PC.")
+        objetivo = None
+        if not self.es_cualquiera(nombre):
+            objetivo = self.conoce(nombre)
+            if objetivo is None:
+                raise ErrorRobot(f"No conozco la cara de {nombre}, así que no sé a quién seguir.")
+        if self.activo:
+            self.detener()
+        self.buscando, self.objetivo, self.encontrado = False, None, None
+        self.seguir_a, self.siguiendo = objetivo, None
+        self.cfg = self._cfg_explorar
+        return self._arrancar("seguir")
+
+    def _otras_tareas(self) -> dict:
+        return {"seguir": self._seguir}
+
     def volver(self) -> dict:
         if not self.activo or self.modo != "volver":
             if self.activo:
@@ -99,20 +133,44 @@ class Buscador(Explorador):
         return super().volver()
 
     def _preparar(self) -> None:
+        if self.modo_pedido_seguir():
+            self.celular.ultima_foto(max_edad_s=10)
+            self._fallos_camara, self._motivo_camara = 0, ""
+            return
         if not self.buscando:
             return
         self.celular.ultima_foto(max_edad_s=10)  # sin cámara no tiene sentido salir a buscar
         self._ultima_vuelta = -self.cfg_buscar.vuelta_cada_pasos  # la primera vuelta, ya
         self._fallos_camara, self._motivo_camara = 0, ""
 
+    def modo_pedido_seguir(self) -> bool:
+        # _preparar corre antes de que _arrancar fije self.modo: se mira lo que se pidió
+        return self.seguir_a is not None or (not self.buscando and self._siguiente == "seguir")
+
+    def _arrancar(self, modo: str) -> dict:
+        self._siguiente = modo
+        try:
+            return super()._arrancar(modo)
+        finally:
+            self._siguiente = None
+
+    _siguiente: str | None = None
+
     def estado(self) -> dict:
         e = super().estado()
+        if self.modo == "seguir":
+            e["modo"] = "siguiendo a alguien"
+            e["siguiendo_a"] = self.siguiendo or self.seguir_a
+        if self.lugares:
+            e["lugares_vistos"] = list(self.lugares)
         if self.buscando:
             e["buscando_a"] = self.objetivo or "cualquier persona"
             e["encontrado"] = self.encontrado
         return e
 
     def _frase_final(self, motivo: str) -> str:
+        if self.modo == "seguir":
+            return "Te perdí de vista." if "perdí" in motivo else f"Dejo de seguirte: {motivo}."
         if not self.buscando:
             return super()._frase_final(motivo)
         if self.encontrado:
@@ -140,7 +198,53 @@ class Buscador(Explorador):
             caras = [c for c in caras if c.get("nombre") == self.objetivo]
         return max(caras, key=lambda c: c.get("tamano", 0), default=None)
 
+    # --- Anotar en qué parte de la casa está ---------------------------------
+
+    def _quizas_anotar_lugar(self) -> None:
+        cada = self._cfg_explorar.reconocer_lugares_cada_pasos
+        if (self.etiquetador is None or self.celular is None or not cada or self._anotando
+                or self.pasos - self._ultimo_lugar < cada):
+            return
+        self._ultimo_lugar = self.pasos
+        try:
+            jpeg = self.celular.ultima_foto(max_edad_s=3)
+        except ErrorRobot:
+            return
+        o = self.cuerpo.odometria
+        x, y = o.x, o.y
+        self._anotando = True
+
+        def reconocer() -> None:  # en otro hilo: el robot sigue andando mientras Claude mira
+            try:
+                lugar = self.etiquetador.lugar(jpeg)
+                if lugar:
+                    self.anotar_lugar(lugar, x, y)
+            except Exception as e:
+                self.registro(f"No pude reconocer el lugar: {e}")
+            finally:
+                self._anotando = False
+
+        threading.Thread(target=reconocer, name="lugar", daemon=True).start()
+
+    def anotar_lugar(self, lugar: str, x: float, y: float) -> bool:
+        """Anota un lugar en esa posición (si no estaba ya anotado cerca). True si es nuevo."""
+        with self._candado_lugares:
+            for l in self.lugares:
+                if l["lugar"] == lugar and math.dist((l["x_cm"], l["y_cm"]), (x, y)) < MISMO_LUGAR_CM:
+                    return False
+            self.lugares.append({"lugar": lugar, "x_cm": round(x), "y_cm": round(y)})
+        self.registro(f"Lugar reconocido: {lugar} ({round(x)}, {round(y)} cm).")
+        return True
+
+    def lugares_vistos(self) -> dict:
+        o = self.cuerpo.odometria
+        return {"lugares": list(self.lugares),
+                "estoy_en": {"x_cm": round(o.x), "y_cm": round(o.y)},
+                "nota": "Posiciones respecto al punto donde arrancó el programa."}
+
     def _revisar(self) -> str | None:
+        if self.modo == "explorar":
+            self._quizas_anotar_lugar()
         if not self.buscando:
             return None
         cara = self._ver()
@@ -183,19 +287,11 @@ class Buscador(Explorador):
             tamano = cara.get("tamano", 0)
             if tamano >= TAMANO_CERCA:
                 return True
-
-    def _rodear(self) -> None:
-        """Algo se interpone: lo esquiva y avanza un poco para buscarla desde otro lado."""
-        self._esquivar()
-        if not self._parar.is_set() and self._medir() > self.cfg.distancia_giro_cm:
-            m = self.cuerpo.avanzar(self.cfg.paso_cm, self.cfg.velocidad)
-            self.pasos += 1
-            self.recorrido_cm += max(0.0, m.avance_cm)
             d = self._medir()
             if d <= llegada:
                 if tamano >= TAMANO_A_MANO:
                     return True  # lo que tiene enfrente es la persona
-                self._rodear()  # se ve lejos: hay algo en medio (una mesa, un sofá)
+                self._rodear_obstaculo()  # se ve lejos: hay algo en medio (una mesa, un sofá)
                 return False
             m = self.cuerpo.avanzar(min(40.0, max(10.0, d - llegada + 10)), self.cfg.velocidad)
             self.pasos += 1
@@ -205,7 +301,7 @@ class Buscador(Explorador):
                     return False
                 if "obstáculo" in m.motivo and tamano >= TAMANO_A_MANO:
                     return True  # frenó ante la persona
-                self._rodear()
+                self._rodear_obstaculo()
                 return False
             nueva = self._ver()
             if nueva is None:
@@ -217,10 +313,103 @@ class Buscador(Explorador):
                 cara, perdida = nueva, 0
         return True
 
-    def _rodear(self) -> None:
-        """Algo se interpone: lo esquiva y avanza un poco para buscarla desde otro lado."""
+    def _rodear_obstaculo(self) -> None:
+        """Algo se interpone: lo esquiva y avanza un poco para buscarla desde otro lado.
+        (Otro nombre que Explorador._rodear, que usa la vuelta a casa.)"""
         self._esquivar()
         if not self._parar.is_set() and self._medir() > self.cfg.distancia_giro_cm:
             m = self.cuerpo.avanzar(self.cfg.paso_cm, self.cfg.velocidad)
             self.pasos += 1
             self.recorrido_cm += max(0.0, m.avance_cm)
+
+    # --- Seguir a una persona ------------------------------------------------
+
+    def _foto(self) -> bytes | None:
+        try:
+            jpeg = self.celular.foto_nueva(timeout_s=3)
+        except ErrorRobot as e:
+            self._fallos_camara += 1
+            if self._fallos_camara >= MAX_FALLOS_CAMARA:
+                self._motivo_camara = f"me quedé sin cámara ({e})"
+            return None
+        self._fallos_camara = 0
+        return jpeg
+
+    def _aprender_a_quien(self, seguimiento: Seguimiento, espera_s: float = 12) -> bool:
+        """Espera a ver la cara (de quien sea, o de seguir_a) y aprende los colores de su ropa."""
+        limite = self._reloj() + espera_s
+        while not self._parar.is_set() and not self._motivo_camara and self._reloj() < limite:
+            jpeg = self._foto()
+            if jpeg is None:
+                continue
+            try:
+                caras = self.caras.reconocer(jpeg, con_posicion=True)
+            except Exception:
+                continue
+            if self.seguir_a is not None:
+                caras = [c for c in caras if c.get("nombre") == self.seguir_a]
+            cara = max(caras, key=lambda c: c.get("tamano", 0), default=None)
+            if cara is None or "caja" not in cara:
+                continue
+            try:
+                seguimiento.aprender(jpeg, cara["caja"])
+            except ErrorSeguimiento as e:
+                self.registro(f"Seguir: {e}")
+                continue
+            self.siguiendo = cara.get("nombre") or "alguien"
+            self.registro(f"Te sigo, {self.siguiendo}: ya conozco los colores de tu ropa.")
+            return True
+        return False
+
+    crear_seguimiento = Seguimiento  # las pruebas ponen uno que mira el simulador
+
+    def _seguir(self) -> str:
+        seguimiento = self.crear_seguimiento()
+        if not self._aprender_a_quien(seguimiento):
+            if self._parar.is_set():
+                return "me pidieron parar"
+            return self._motivo_camara or "no vi a nadie a quién seguir"
+        cfg, llegada = self.cfg, self.cfg_buscar.distancia_llegada_cm
+        perdida, lado = 0, 1
+        while not self._parar.is_set():
+            if cfg.max_minutos and self._reloj() - self._inicio > cfg.max_minutos * 60:
+                return f"ya llevaba {cfg.max_minutos:g} minutos siguiéndote"
+            jpeg = self._foto()
+            if self._motivo_camara:
+                return self._motivo_camara
+            if jpeg is None:
+                continue
+            try:
+                donde = seguimiento.buscar(jpeg)
+            except Exception:
+                donde = None
+            if donde is None:
+                perdida += 1
+                if perdida > 2 + MAX_VUELTAS_PERDIDO:
+                    return "te perdí de vista"
+                if perdida > 2:  # la busca girando hacia donde la vio por última vez
+                    self._girar(lado * 45)
+                continue
+            perdida = 0
+            grados = self._grados_hacia(donde)
+            if abs(grados) > 3:
+                lado = 1 if grados > 0 else -1
+            if abs(grados) > 8:
+                self._girar(grados)
+            sensores = self.cuerpo.sensores()
+            self._ultimos = sensores
+            if sensores.get("borde_adelante"):
+                return "hay un borde adelante y no puedo seguirte por ahí"
+            d = distancia_al_frente(sensores)
+            if d is None or d <= llegada or donde["alto"] >= ALTO_CERCA:
+                self._parar.wait(0.3)  # ya está cerca: la espera
+                continue
+            m = self.cuerpo.avanzar(min(40.0, max(10.0, d - llegada + 10)), cfg.velocidad)
+            self.pasos += 1
+            self.recorrido_cm += max(0.0, m.avance_cm)
+            if not m.completado:
+                if "detenido" in m.motivo:
+                    break
+                if "borde" in m.motivo:
+                    return "hay un borde adelante y no puedo seguirte por ahí"
+        return "me pidieron parar"

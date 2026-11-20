@@ -110,10 +110,13 @@ class Caras:
                 nombre, puntos = self._quien(self._huella(img, cara))
                 r = {"nombre": nombre, "parecido": round(puntos, 2)}
                 if con_posicion:
-                    ancho = img.shape[1]
-                    x, w = float(cara[0]), float(cara[2])
+                    alto, ancho = img.shape[:2]
+                    x, y, w, h = (float(v) for v in cara[:4])
                     r["x"] = round((x + w / 2) / ancho * 2 - 1, 2)
                     r["tamano"] = round(w / ancho, 2)
+                    # La cara en proporciones de la foto (0 a 1): para seguir a la persona
+                    r["caja"] = [round(x / ancho, 3), round(y / alto, 3),
+                                 round(w / ancho, 3), round(h / alto, 3)]
                 resultado.append(r)
             return resultado
 

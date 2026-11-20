@@ -123,8 +123,9 @@ class Explorador:
             self._inicio = self._fin = self._reloj()
             self._hilo = threading.Thread(target=self._bucle, name="explorar", daemon=True)
             self._hilo.start()
-        self.registro("Explorando: ando solo hasta que me digan «para»." if modo == "explorar"
-                      else "Vuelvo al punto de partida.")
+        self.registro({"explorar": "Explorando: ando solo hasta que me digan «para».",
+                       "volver": "Vuelvo al punto de partida.",
+                       "seguir": "Siguiendo a una persona."}.get(modo, f"Modo {modo}."))
         return self.estado()
 
     def detener(self, esperar_s: float = 5.0) -> bool:
@@ -169,7 +170,8 @@ class Explorador:
         motivo = ""
         try:
             self._adornos(empezando=True)
-            motivo = self._volver() if self.modo == "volver" else self._pasear()
+            tareas = {"explorar": self._pasear, "volver": self._volver, **self._otras_tareas()}
+            motivo = tareas[self.modo]()
         except Exception as e:  # nunca dejar los motores andando por un error raro
             motivo = f"tuve un problema: {e}"
         finally:
@@ -183,12 +185,17 @@ class Explorador:
                 except ErrorRobot:
                     pass
             self._adornos(empezando=False)
-            self.registro(f"Dejé de explorar ({self.motivo_fin}): {self.pasos} pasos, "
+            que = {"volver": "volver", "seguir": "seguir"}.get(self.modo, "explorar")
+            self.registro(f"Dejé de {que} ({self.motivo_fin}): {self.pasos} pasos, "
                           f"{round(self.recorrido_cm)} cm, {self.esquivados} obstáculos esquivados.")
             if not pedido:
                 self.decir(self._frase_final(self.motivo_fin))
 
     # --- Ganchos para los modos que andan buscando algo (robot.buscar) --------
+
+    def _otras_tareas(self) -> dict:
+        """Modos extra de las clases hijas: {"seguir": self._seguir}."""
+        return {}
 
     def _preparar(self) -> None:
         """Justo antes de arrancar (puede lanzar ErrorRobot para no arrancar)."""

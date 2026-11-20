@@ -112,7 +112,9 @@ movimiento, mandas una foto al WhatsApp de tu dueño; vigilar(false) lo apaga.""
 SISTEMA_EXPLORAR = """
 
 Con explorar(true) andas solo por la casa esquivando obstáculos con tu sensor de distancia, hasta que te digan «para»; lo maneja el PC y no gasta créditos. Al empezar, di que te pueden detener diciendo «para». explorar(false) lo apaga, y si te piden un movimiento a mano, la exploración se detiene sola. Para buscar a alguien de la casa, usa buscar_persona(nombre): explora mirando con la cámara hasta encontrar esa cara y va hacia ella (sin nombre, busca a cualquier persona). Solo encuentra caras que ya aprendiste. volver_al_inicio() te lleva de \
-vuelta al lugar donde empezaste."""
+vuelta al lugar donde empezaste. Con seguir_persona() vas detrás de alguien por la casa \
+(que te mire un momento al empezar). lugares_vistos() dice qué partes de la casa \
+reconociste al explorar y dónde están."""
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
