@@ -194,13 +194,15 @@ def main(argv=None) -> int:
         cerebro = CerebroEco()
         gasto = None
     else:
-        gasto = Gasto()
+        gasto = Gasto(limite_usd=cfg.gasto.limite_diario_usd, aviso_pct=cfg.gasto.avisar_al_pct)
         cerebro = Cerebro(servidor, cfg.nombre, cfg.voz.modelo_claude, cfg.voz.esfuerzo,
                           cfg.voz.olvidar_tras_min * 60, cliente=cliente, registro=registro,
                           conversacion=conversacion,
                           correo_dueno=google.correo if google else "", gasto=gasto,
                           memoria=memoria,
-                          busqueda=cfg.busqueda if cfg.busqueda.activada else None)
+                          busqueda=cfg.busqueda if cfg.busqueda.activada else None,
+                          modelo_economico=(cfg.gasto.modelo_economico
+                                            if cfg.gasto.modelo_automatico else None))
         hoy = gasto.hoy()
         celular.gasto_hoy = hoy["usd"]
         if cfg.explorar.reconocer_lugares_cada_pasos:

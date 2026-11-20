@@ -208,7 +208,12 @@ kbd { font: 0.8rem var(--mono); border: 1px solid var(--line); border-radius: 4p
     if (e.iphone) chips.appendChild(chip(e.iphone.conectado ? (e.iphone.en_pausa ? "iPhone en pausa" : "iPhone conectado") : "iPhone sin conectar",
                                          e.iphone.conectado ? (e.iphone.en_pausa ? "warn" : "ok") : "warn"));
     chips.appendChild(e.modelo ? chip(e.modelo.nombre, "ok") : chip("Sin clave: modo eco", "warn"));
-    if (e.gasto_hoy) chips.appendChild(chip("Hoy $" + e.gasto_hoy.usd.toFixed(2) + " · " + e.gasto_hoy.respuestas + " respuestas"));
+    if (e.gasto_hoy) {
+      var g = e.gasto_hoy, lim = g.limite_usd || 0, usado = lim ? g.usd / lim : 0;
+      chips.appendChild(chip("Hoy $" + g.usd.toFixed(2) + (lim ? " de $" + lim.toFixed(2) : "") + " · " + g.respuestas + " respuestas",
+                             !lim ? "" : usado >= 1 ? "bad" : usado >= 0.8 ? "warn" : "ok",
+                             lim ? "Límite diario de gasto en Claude" : "Sin límite diario"));
+    }
 
     var a = e.actividad, act = $("actividad"); act.textContent = "";
     if (a && a.explorando) {

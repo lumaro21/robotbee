@@ -31,15 +31,16 @@ def test_suma_por_dia_y_lo_recuerda(tmp_path):
     g = Gasto(archivo, hoy=lambda: dia[0])
     g.sumar(0.01)
     assert g.sumar(0.02) == {"usd": 0.03, "respuestas": 2}
-    assert Gasto(archivo, hoy=lambda: dia[0]).hoy() == {"usd": 0.03, "respuestas": 2}
+    assert Gasto(archivo, hoy=lambda: dia[0]).hoy() == {"usd": 0.03, "respuestas": 2,
+                                                         "limite_usd": 0.0}
     dia[0] = date(2026, 11, 2)
-    assert g.hoy() == {"usd": 0.0, "respuestas": 0}  # día nuevo, cuenta nueva
+    assert g.hoy()["usd"] == 0.0 and g.hoy()["respuestas"] == 0  # día nuevo, cuenta nueva
 
 
 def test_un_archivo_danado_no_tumba_al_robot(tmp_path):
     archivo = tmp_path / "gasto.json"
     archivo.write_text("{esto no es json", encoding="utf-8")
-    assert Gasto(archivo).hoy() == {"usd": 0.0, "respuestas": 0}
+    assert Gasto(archivo).hoy() == {"usd": 0.0, "respuestas": 0, "limite_usd": 0.0}
 
 
 def test_el_cerebro_anota_cada_respuesta(tmp_path):
