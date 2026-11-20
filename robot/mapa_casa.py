@@ -311,10 +311,11 @@ class MapaCasa:
                         fila += " "
                 lineas.append(fila.rstrip())
             nombres = sorted({f"{l['lugar'][0].upper()} = {l['lugar']}" for l in self.lugares})
-            leyenda = (f"Cada letra = {paso * self.celda:g} cm. Arriba = hacia donde mira en la "
-                       "base. B = base, # = obstáculo, X = borde/escalera, · = libre"
-                       + (", ^>v< = robot" if robot else "")
-                       + (". " + ", ".join(nombres) if nombres else ""))
+            leyenda = "\n".join(
+                [f"Cada letra = {paso * self.celda:g} cm. Arriba = hacia donde mira en la base.",
+                 "B = base, # = obstáculo, X = borde o escalera, · = libre"
+                 + (", ^>v< = robot" if robot else "") + "."]
+                + ([", ".join(nombres) + "."] if nombres else []))
             return "\n".join(lineas) + "\n\n" + leyenda
 
 
