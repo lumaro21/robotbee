@@ -1,6 +1,7 @@
 """Carga la configuración desde robot.toml (en la raíz del proyecto)."""
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -140,6 +141,32 @@ def _armar(clase, datos: dict):
     if desconocidos:
         raise ValueError(f"Claves desconocidas en robot.toml: {', '.join(sorted(desconocidos))}")
     return clase(**datos)
+
+
+def guardar_valor(seccion: str, clave: str, valor: str, ruta: Path = ARCHIVO) -> None:
+    """Cambia una línea de robot.toml (clave = "valor" en [seccion]) sin tocar lo demás:
+    tus comentarios y el orden se quedan como están. Si no hay robot.toml, lo crea a partir
+    del ejemplo."""
+    if not ruta.exists():
+        ruta.write_text(EJEMPLO.read_text(encoding="utf-8") if EJEMPLO.exists() else "",
+                        encoding="utf-8")
+    lineas = ruta.read_text(encoding="utf-8").splitlines()
+    nueva = f'{clave} = "{valor}"'
+    inicio = next((i for i, l in enumerate(lineas) if l.strip() == f"[{seccion}]"), None)
+    if inicio is None:  # no existe la sección: se agrega al final
+        lineas += ["", f"[{seccion}]", nueva]
+    else:
+        fin = next((i for i in range(inicio + 1, len(lineas))
+                    if lineas[i].strip().startswith("[")), len(lineas))
+        actual = next((i for i in range(inicio + 1, fin)
+                       if re.match(rf"\s*{re.escape(clave)}\s*=", lineas[i])), None)
+        if actual is not None:
+            comentario = re.search(r"\s+#.*$", lineas[actual])  # el comentario de esa línea
+            lineas[actual] = nueva + (comentario.group(0) if comentario else "")
+        else:  # después de la última línea con algo escrito de la sección
+            ultima = max((i for i in range(inicio, fin) if lineas[i].strip()), default=inicio)
+            lineas.insert(ultima + 1, nueva)
+    ruta.write_text("\n".join(lineas) + "\n", encoding="utf-8")
 
 
 def cargar_config(ruta: Path = ARCHIVO) -> Config:
