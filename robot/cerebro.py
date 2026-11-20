@@ -18,6 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from robot.config import RAIZ
 from robot.gasto import busquedas, costo
+from robot.modelos import MODELOS, POR_DEFECTO
 
 ARCHIVO_CLAVE = RAIZ / "datos" / "clave_anthropic.txt"
 MAX_VUELTAS = 12  # máximo de rondas de herramientas por pedido
@@ -163,8 +164,9 @@ def separar_emocion(texto: str) -> tuple[str | None, str]:
     return emocion, _ETIQUETA.sub("", texto).strip()
 
 
-def herramienta_busqueda(cfg) -> dict:
-    """La búsqueda en internet de Anthropic (corre en sus servidores), con nuestra ubicación."""
+def herramienta_busqueda(cfg, modelo: str = POR_DEFECTO) -> dict:
+    """La búsqueda en internet de Anthropic (corre en sus servidores), con nuestra ubicación.
+    Haiku solo acepta la versión básica; los demás, la que filtra los resultados."""
     lugar = {"type": "approximate"}
     if cfg.pais:
         lugar["country"] = cfg.pais.upper()
@@ -172,7 +174,8 @@ def herramienta_busqueda(cfg) -> dict:
         lugar["city"] = cfg.ciudad
     if cfg.zona_horaria:
         lugar["timezone"] = cfg.zona_horaria
-    return {"type": "web_search_20260209", "name": "web_search",
+    tipo = MODELOS[modelo].busqueda if modelo in MODELOS else "web_search_20260209"
+    return {"type": tipo, "name": "web_search",
             "max_uses": max(1, cfg.max_por_respuesta), "user_location": lugar}
 
 
@@ -204,8 +207,9 @@ class Cerebro:
         self._turno = {}
         self.herramientas = anyio.run(self._cargar_herramientas)
         donde = ""
+        self._busqueda = busqueda
         if busqueda is not None:  # config [busqueda] de robot.toml
-            self.herramientas.append(herramienta_busqueda(busqueda))
+            self.herramientas.append(herramienta_busqueda(busqueda, modelo))
             donde = ", ".join(x for x in (busqueda.ciudad, busqueda.lugar) if x)
         nombres = {h["name"] for h in self.herramientas}
         self.sistema = SISTEMA.format(nombre=nombre) + (
@@ -266,6 +270,20 @@ class Cerebro:
             finally:
                 self._anotar_gasto()
 
+    def cambiar_modelo(self, modelo: str) -> None:
+        """Piensa con otro modelo de ahora en adelante. Empieza una conversación nueva: la
+        caché de cada modelo es suya, y así no arrastra nada del anterior."""
+        if modelo not in MODELOS:
+            raise ValueError(f"Modelo desconocido: {modelo}")
+        with self._candado:
+            self.modelo = modelo
+            self.historial = []
+            if self._busqueda is not None:
+                self.herramientas = [herramienta_busqueda(self._busqueda, modelo)
+                                     if h.get("name") == "web_search" else h
+                                     for h in self.herramientas]
+        self.registro(f"Cerebro: ahora pienso con {MODELOS[modelo].nombre} ({modelo}).")
+
     def _sistema_con_memoria(self) -> str:
         if self.memoria is None:
             return self.sistema
@@ -301,6 +319,10 @@ class Cerebro:
 
     def _pensar(self) -> str:
         dicho: list[str] = []  # texto de una respuesta que llegó en partes (pause_turn)
+        extra = {}
+        if self.modelo not in MODELOS or MODELOS[self.modelo].fallbacks:
+            # si el modelo se niega, otro modelo lo reintenta (Haiku no lo admite)
+            extra = {"betas": BETAS, "fallbacks": "default"}
         for _ in range(MAX_VUELTAS):
             r = self.cliente.beta.messages.create(
                 model=self.modelo,
@@ -310,8 +332,7 @@ class Cerebro:
                 messages=self.historial,
                 output_config={"effort": self.esfuerzo},
                 cache_control={"type": "ephemeral"},
-                betas=BETAS,
-                fallbacks="default",  # si el modelo se niega, otro modelo lo reintenta
+                **extra,
             )
             self._contar(r)
             self.historial.append({"role": "assistant", "content": r.content})

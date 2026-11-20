@@ -53,7 +53,7 @@ class Asistente:
         self.recordatorios = recordatorios
         self.explorador = explorador  # robot.explorar.Explorador: "¡para!" también lo detiene
         # Música, volumen, hora, fecha, explorar, "gracias": los atiende el PC sin Claude (gratis)
-        self.comandos = ComandosLocales(musica, explorador=explorador)
+        self.comandos = ComandosLocales(musica, explorador=explorador, cerebro=cerebro)
         self._volver_a_neutral: threading.Timer | None = None
         self.cuerpo = cuerpo
         self.musica = musica

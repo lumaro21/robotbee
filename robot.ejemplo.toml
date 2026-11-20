@@ -56,6 +56,8 @@ modelo_whisper = "small"
 # Dónde corre Whisper: "auto" = la tarjeta gráfica NVIDIA si se puede (mucho más rápido);
 # "cpu" = siempre el procesador.
 dispositivo_whisper = "auto"
+# El modelo de Claude: claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5 o claude-fable-5-2.
+# También se cambia por voz ("Hey RobotBee, cambia a Sonnet") y queda guardado aquí.
 modelo_claude = "claude-opus-5-5"
 # Cuánto piensa antes de responder: "low" responde más rápido, "high" razona más.
 esfuerzo = "low"

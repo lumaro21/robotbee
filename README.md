@@ -73,6 +73,21 @@ Decir "¡para!" o "¡alto!" detiene los motores al instante, sin pasar por Claud
 La clave de Anthropic se lee de la variable `ANTHROPIC_API_KEY` o del archivo
 `datos\clave_anthropic.txt`. Sin clave, el robot funciona en modo eco: repite lo que oye.
 
+### Cambiar el modelo de Claude por voz
+
+"Hey RobotBee, cambia a Sonnet" (o "usa Haiku", "ponte en modo Opus", "usa el más barato")
+cambia el modelo al instante y lo guarda en `robot.toml` (`modelo_claude`), así que sigue
+igual al reiniciar. "¿Qué modelo usas?" dice cuál tiene. Lo atiende el PC, sin gastar créditos.
+
+| Modelo | Para qué | Precio (por millón de tokens, entrada / salida) |
+|---|---|---|
+| Opus 5.5 (por defecto) | el equilibrado | $4 / $20 |
+| Sonnet 5.5 | más rápido, la mitad del precio | $2 / $10 |
+| Haiku 5.5 | el más rápido y barato, menos listo | $0,10 / $0,50 |
+| Fable 5.2 | el más inteligente, el doble de caro | $8 / $40 |
+
+Al cambiar, empieza una conversación nueva.
+
 ## El EV3 por WiFi (ev3dev)
 
 El EV3 corre `robot/ev3_red/servidor_ev3.py`, un servidor HTTPS (Python 3.5, sin

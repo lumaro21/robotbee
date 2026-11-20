@@ -1,7 +1,8 @@
 """Comandos sencillos que el PC atiende solo, sin preguntarle a Claude (no gastan créditos).
 
 Música ("pon música de Soda Stereo", "siguiente", "sube el volumen"), la hora, la fecha,
-explorar ("explora la casa", "deja de explorar") y frases como "gracias". Solo frases claras: si hay duda, el pedido sigue a Claude como siempre.
+explorar ("explora la casa", "deja de explorar"), el modelo de Claude ("cambia a Sonnet",
+"¿qué modelo usas?") y frases como "gracias". Solo frases claras: si hay duda, el pedido sigue a Claude como siempre.
 """
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import re
 import unicodedata
 from datetime import datetime
 
-from robot import frases
+from robot import frases, modelos
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -81,12 +82,16 @@ def _numero(palabra: str | None) -> int | None:
 def interpretar(texto: str) -> tuple[str, object] | None:
     """("musica", "soda stereo"), ("controlar", "siguiente"), ("volumen", ("+", None)),
     ("hora", None), ("fecha", None), ("gracias", None), ("adios", None), ("explorar", None),
-    ("dejar_explorar", None), ("buscar", "lu"); o None (va a Claude)."""
+    ("dejar_explorar", None), ("buscar", "lu"), ("cambiar_modelo", "claude-sonnet-5-5"),
+    ("consultar_modelo", None); o None (va a Claude)."""
     t = normalizar(texto)
     if not t:
         return None
     if _DEJAR_EXPLORAR.match(t):
         return "dejar_explorar", None
+    orden_modelo = modelos.interpretar(t)
+    if orden_modelo is not None:
+        return orden_modelo
     m = _BUSCAR.match(t)
     if m:
         return "buscar", m.group("quien")
@@ -137,9 +142,13 @@ def fecha_hablada(ahora: datetime) -> str:
 
 
 class ComandosLocales:
-    def __init__(self, musica=None, volumen=None, reloj=datetime.now, explorador=None) -> None:
+    def __init__(self, musica=None, volumen=None, reloj=datetime.now, explorador=None,
+                 cerebro=None, guardar_modelo=None) -> None:
         self.musica = musica
         self.explorador = explorador  # robot.explorar.Explorador
+        self.cerebro = cerebro  # robot.cerebro.Cerebro: para cambiarle el modelo
+        # Deja el modelo elegido en robot.toml, para que siga al reiniciar
+        self._guardar_modelo = guardar_modelo or _guardar_modelo_en_config
         # (leer, poner): funciones del volumen del PC; por defecto, las de robot.musica
         self._volumen = volumen
         self._reloj = reloj
@@ -154,6 +163,8 @@ class ComandosLocales:
             return None
         if accion in ("explorar", "dejar_explorar") and self.explorador is None:
             return None
+        if accion in ("cambiar_modelo", "consultar_modelo"):
+            return self._modelo(accion, dato)
         if accion == "buscar":
             b = self.explorador
             if b is None or not hasattr(b, "buscar"):
@@ -200,6 +211,33 @@ class ComandosLocales:
         except Exception as e:  # la música, el volumen o el cuerpo fallaron: se dice qué pasó
             return f"No pude hacerlo: {e}"
         return None
+
+
+    def _modelo(self, accion: str, modelo: str | None) -> str | None:
+        if self.cerebro is None:
+            return None
+        if not hasattr(self.cerebro, "cambiar_modelo"):
+            return "Ahora no estoy usando a Claude: falta la clave de Anthropic."
+        actual = modelos.MODELOS.get(self.cerebro.modelo)
+        nombre_actual = actual.nombre if actual else self.cerebro.modelo
+        if accion == "consultar_modelo":
+            return f"Pienso con {nombre_actual}."
+        elegido = modelos.MODELOS[modelo]
+        if self.cerebro.modelo == modelo:
+            return f"Ya estoy pensando con {elegido.nombre}."
+        self.cerebro.cambiar_modelo(modelo)
+        try:
+            self._guardar_modelo(modelo)
+            guardado = ", y lo dejo así por defecto"
+        except OSError:
+            guardado = (", pero no pude guardarlo en robot.toml: al reiniciar volveré a "
+                        f"{nombre_actual}")
+        return f"Listo, ahora pienso con {elegido.nombre}{guardado}. Es {elegido.nota}."
+
+
+def _guardar_modelo_en_config(modelo: str) -> None:
+    from robot.config import guardar_valor
+    guardar_valor("voz", "modelo_claude", modelo)
 
 
 def _volumen_del_pc():
