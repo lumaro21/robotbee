@@ -78,7 +78,7 @@ class Panel:
             e["mapa"] = ""
         mapa = getattr(self.cuerpo, "mapa_casa", None)
         e["lugares"] = sorted({l["lugar"] for l in mapa.lugares}) if mapa is not None else []
-        e["registro"] = list(self.leer_registro())[-40:]
+        e["registro"] = list(self.leer_registro())[-80:]
         return e
 
     # --- Lo que hace -----------------------------------------------------------------

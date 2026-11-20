@@ -151,6 +151,7 @@ def test_si_cambia_de_ip_se_reconecta_solo(cuerpo_que_se_movio):
 
 def test_un_movimiento_no_se_repite_solo(cuerpo_que_se_movio):
     cuerpo, _ = cuerpo_que_se_movio
+    cuerpo._con_giroscopio = False  # sin giroscopio, lo primero que falla es el movimiento mismo
     with pytest.raises(ErrorRobot, match="Repite la orden"):
         cuerpo.avanzar(10)
     assert cuerpo.avanzar(10).completado  # la segunda vez ya va a la IP nueva

@@ -66,6 +66,10 @@ class CuerpoEV3Red(Cuerpo):
         self._buscando = threading.Lock()
         self._ultima_busqueda = -REBUSCAR_CADA_S
         self.registro = print
+        # Giroscopio (si hay uno conectado): dice cuánto giró de verdad, sin que las ruedas
+        # patinen. None = todavía no se sabe si hay; el signo se ajusta solo según cómo esté puesto.
+        self._con_giroscopio: bool | None = None
+        self._signo_giroscopio = 1
         self.odometria = Odometria()
         # La pantalla se actualiza en otro hilo: nunca hace esperar al robot.
         self._pantalla_pendiente: dict = {}
@@ -279,10 +283,19 @@ class CuerpoEV3Red(Cuerpo):
             return Movimiento(True, "nada que hacer")
         diametro = self.cfg.ev3.diametro_rueda_cm
         grados = round(cm / (math.pi * diametro) * 360)
+        self._antes_del_giroscopio = self._leer_giroscopio()
         motivo, gi, gd = self._mover(grados, grados, velocidad, vigilar=cm > 0,
                                      frase=frase_avanzar(cm), pantalla=pantalla_avanzar(cm))
         recorrido = (gi + gd) / 2 / 360 * math.pi * diametro
-        self.odometria.avanzar(recorrido)
+        g0 = self._antes_del_giroscopio
+        deriva = self._giro_medido(g0)
+        if deriva is not None and abs(deriva) < 45:
+            # Al avanzar "derecho" también se tuerce un poco: mitad antes, mitad después
+            self.odometria.girar(deriva / 2)
+            self.odometria.avanzar(recorrido)
+            self.odometria.girar(deriva / 2)
+        else:
+            self.odometria.avanzar(recorrido)
         return Movimiento(motivo == "ok", motivo, avance_cm=round(recorrido, 1))
 
     def girar(self, grados: float, velocidad: int = 30) -> Movimiento:
@@ -292,15 +305,50 @@ class CuerpoEV3Red(Cuerpo):
         diametro = self.cfg.ev3.diametro_rueda_cm
         separacion = self.cfg.ev3.distancia_entre_ruedas_cm
         pasos = round(grados * separacion / diametro)
+        g0 = self._leer_giroscopio()
         # Girar a la derecha = rueda izquierda adelante y derecha atrás.
         motivo, gi, gd = self._mover(pasos, -pasos, velocidad, vigilar=False,
                                      frase=frase_girar(grados), pantalla=pantalla_girar(grados))
-        girado = (gi - gd) / 2 * diametro / separacion
+        girado = (gi - gd) / 2 * diametro / separacion  # lo que dicen las ruedas
+        medido = self._giro_medido(g0, girado)
+        if medido is not None:
+            girado = medido  # el giroscopio no se engaña si las ruedas patinan
         self.odometria.girar(girado)
         return Movimiento(motivo == "ok", motivo, giro_grados=round(girado, 1))
 
     def detener(self) -> None:
         self._pedir("POST", "/detener", {}, timeout_s=5)
+
+    _antes_del_giroscopio: float | None = None
+
+    def _leer_giroscopio(self) -> float | None:
+        """El ángulo del giroscopio, o None si no hay (se averigua una sola vez)."""
+        if self._con_giroscopio is False:
+            return None
+        try:
+            g = self._pedir("GET", "/sensores").get("giroscopio_grados")
+        except ErrorRobot:
+            return None
+        if self._con_giroscopio is None:
+            self._con_giroscopio = g is not None
+            if g is not None:
+                self.registro("Giroscopio conectado: lo uso para saber hacia dónde miro.")
+        return g
+
+    def _giro_medido(self, antes: float | None, ruedas: float | None = None) -> float | None:
+        """Cuánto giró según el giroscopio (+ = derecha), o None si no hay."""
+        if antes is None:
+            return None
+        despues = self._leer_giroscopio()
+        if despues is None:
+            return None
+        medido = (despues - antes) * self._signo_giroscopio
+        # Si está montado al revés, mide al revés: las ruedas lo delatan en un giro claro
+        if ruedas is not None and abs(ruedas) > 20 and abs(medido) > 10 and medido * ruedas < 0:
+            self._signo_giroscopio *= -1
+            medido = -medido
+            self.registro("El giroscopio estaba al revés: ya lo tengo en cuenta.")
+        return medido
 
     # --- Expresión ------------------------------------------------------------
 

@@ -279,10 +279,11 @@ class MapaCasa:
                        math.ceil((max(ys) - min(ys) + 1) / max_columnas))
             filas = range(max(xs) // paso, min(xs) // paso - 1, -1)
             columnas = range(min(ys) // paso, max(ys) // paso + 1)
+            letra_de = letras_unicas([l["lugar"] for l in self.lugares])
             letras = {}
             for l in self.lugares:
                 c = self._c(l["x_cm"], l["y_cm"])
-                letras[(c[0] // paso, c[1] // paso)] = l["lugar"][0].upper()
+                letras[(c[0] // paso, c[1] // paso)] = letra_de[l["lugar"]]
             robot = None
             if x is not None:
                 c = self._c(x, y)
@@ -310,13 +311,25 @@ class MapaCasa:
                     else:
                         fila += " "
                 lineas.append(fila.rstrip())
-            nombres = sorted({f"{l['lugar'][0].upper()} = {l['lugar']}" for l in self.lugares})
+            nombres = [f"{letra} = {lugar}" for lugar, letra in letra_de.items()]
             leyenda = "\n".join(
                 [f"Cada letra = {paso * self.celda:g} cm. Arriba = hacia donde mira en la base.",
                  "B = base, # = obstáculo, X = borde o escalera, · = libre"
                  + (", ^>v< = robot" if robot else "") + "."]
                 + ([", ".join(nombres) + "."] if nombres else []))
             return "\n".join(lineas) + "\n\n" + leyenda
+
+
+def letras_unicas(nombres: list[str]) -> dict[str, str]:
+    """Una letra distinta para cada lugar: cocina = C, comedor = O (la C ya estaba)..."""
+    from robot.comandos import normalizar
+    usadas, letras = {"B", "X"}, {}  # B y X ya significan base y borde
+    for nombre in dict.fromkeys(nombres):
+        opciones = [ch.upper() for ch in normalizar(nombre) if ch.isalpha()] + list("123456789")
+        letra = next((ch for ch in opciones if ch not in usadas), "?")
+        usadas.add(letra)
+        letras[nombre] = letra
+    return letras
 
 
 def alcance_de(sensores: dict) -> float:
