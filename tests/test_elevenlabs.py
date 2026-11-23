@@ -131,6 +131,24 @@ def test_clave_mala():
     assert v.sintetizar("Hola", "eleven:x") == b"WAV-PIPER"
 
 
+def test_sin_permiso_de_listar_igual_habla_con_la_voz_puesta_a_mano():
+    def api(metodo, ruta, datos=None, timeout_s=20):
+        if ruta == "/voices":
+            return 401, json.dumps({"detail": {"status": "missing_permissions", "message":
+                "The API key you used is missing the permission voices_read to execute this "
+                "operation."}}).encode()
+        return 200, b"\x00\x00" * 50
+
+    registro = []
+    v = VocesMixtas(Piper(), ElevenLabs("clave", pedir=api), registro=registro.append,
+                    voces_extra=[{"id": "xyz", "nombre": "Valentina"}])
+    v.cargar_voces()
+    assert not v.estado()["sin_creditos"]  # no la apaga: solo no puede listar
+    assert "Voices: Read" in registro[0]
+    assert v.disponibles()[0] == {"id": "eleven:xyz", "nombre": "ElevenLabs · Valentina"}
+    assert v.sintetizar("Hola", "eleven:xyz") != b"WAV-PIPER"
+
+
 def test_a_wav():
     with wave.open(io.BytesIO(a_wav(b"\x00\x00" * 10))) as w:
         assert w.getnframes() == 10 and w.getsampwidth() == 2

@@ -46,6 +46,10 @@ def leer_clave() -> str | None:
     return None
 
 
+def _falta_permiso(motivo: str, mensaje: str) -> bool:
+    return motivo == "missing_permissions" or "missing the permission" in mensaje.lower()
+
+
 def a_wav(pcm: bytes, muestreo: int = MUESTREO) -> bytes:
     salida = io.BytesIO()
     with wave.open(salida, "wb") as w:
@@ -92,7 +96,12 @@ class ElevenLabs:
         """Las voces de tu cuenta: [{"id": "...", "nombre": "..."}]."""
         estado, cuerpo = self._pedir("GET", "/voices")
         if estado != 200:
-            _, mensaje = self._detalle(cuerpo)
+            motivo, mensaje = self._detalle(cuerpo)
+            if _falta_permiso(motivo, mensaje):
+                # La clave sirve para hablar, solo no puede listar: no es para apagar ElevenLabs
+                raise ErrorVoz("la clave no tiene el permiso Voices: Read, así que no veo tus "
+                               "voces. Dale ese permiso en ElevenLabs o pon voz_id en "
+                               "[elevenlabs] de robot.toml.")
             if estado in (401, 403):
                 raise SinCreditos(f"ElevenLabs no aceptó la clave ({mensaje or estado}).")
             raise ErrorVoz(f"ElevenLabs respondió {estado}: {mensaje}")
@@ -109,6 +118,8 @@ class ElevenLabs:
         motivo, mensaje = self._detalle(cuerpo)
         if motivo in ("quota_exceeded", "insufficient_credits") or estado == 402:
             raise SinCreditos("Se acabaron los créditos de ElevenLabs.")
+        if _falta_permiso(motivo, mensaje):
+            raise SinCreditos("la clave no tiene el permiso Text to Speech: dáselo en ElevenLabs.")
         if estado in (401, 403):
             raise SinCreditos(f"ElevenLabs no aceptó la clave ({motivo or mensaje or estado}).")
         raise ErrorVoz(f"ElevenLabs respondió {estado}: {motivo or mensaje}")
@@ -122,7 +133,7 @@ class VocesMixtas:
 
     def __init__(self, piper, eleven: ElevenLabs | None = None, respaldo: str = "daniela",
                  cambiar_solo: bool = True, registro=print, carpeta: Path = CARPETA_GUARDADAS,
-                 reloj=time.monotonic) -> None:
+                 reloj=time.monotonic, voces_extra: list[dict] | None = None) -> None:
         self.piper = piper
         self.eleven = eleven
         self.respaldo = respaldo
@@ -130,7 +141,9 @@ class VocesMixtas:
         self.registro = registro
         self.carpeta = Path(carpeta)
         self._reloj = reloj
-        self._voces_eleven: list[dict] = []
+        # Las voces puestas a mano en robot.toml (voz_id) siempre están, aunque no se pueda listar
+        self._voces_extra = [v for v in (voces_extra or []) if v.get("id")]
+        self._voces_eleven: list[dict] = list(self._voces_extra)
         self.agotada_desde: float | None = None  # sin créditos desde cuándo (None = va bien)
         self.motivo = ""
         self._candado = threading.Lock()
@@ -142,7 +155,9 @@ class VocesMixtas:
         if self.eleven is None:
             return []
         try:
-            self._voces_eleven = self.eleven.voces()
+            de_la_cuenta = self.eleven.voces()
+            ids = {v["id"] for v in de_la_cuenta}
+            self._voces_eleven = [v for v in self._voces_extra if v["id"] not in ids] + de_la_cuenta
         except SinCreditos as e:
             self._agotar(str(e))
         except ErrorVoz as e:

@@ -133,6 +133,9 @@ class ConfigElevenLabs:
     # Voz de ElevenLabs (la clave va en datos/clave_elevenlabs.txt). Las voces de tu cuenta
     # salen en el engranaje del iPhone; para usarla siempre: [celular] voz_pc = "eleven:<voice_id>".
     modelo: str = "eleven_flash_v2_5"  # el más rápido; "eleven_multilingual_v2" suena un poco mejor
+    # Una voz puesta a mano (su Voice ID de ElevenLabs), por si la clave no puede listar tus voces
+    voz_id: str = ""
+    nombre_voz: str = "Mi voz"
     respaldo: str = "daniela"  # la voz del PC cuando ElevenLabs no puede
     cambiar_solo: bool = True  # si se acaban los créditos, pasa sola a la de respaldo
 
