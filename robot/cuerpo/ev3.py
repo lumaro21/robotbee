@@ -246,7 +246,7 @@ class CuerpoEV3(Cuerpo):
             raise ErrorRobot("Ya me estoy moviendo. Usa detener() primero.")
 
     @_con_ev3
-    def avanzar(self, cm: float, velocidad: int = 40) -> Movimiento:
+    def avanzar(self, cm: float, velocidad: int = 30) -> Movimiento:
         validar_rango(cm, MAX_AVANCE_CM, "cm")
         if abs(cm) < 0.5:
             return Movimiento(True, "nada que hacer")

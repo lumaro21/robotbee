@@ -116,7 +116,8 @@ sin_camara_s = 60
 # "RobotBee, explora la casa": anda solo esquivando obstáculos hasta que le digas "¡para!".
 # Lo maneja el PC con el sensor de distancia: no gasta créditos de Claude.
 paso_cm = 30            # cuánto avanza antes de volver a mirar
-velocidad = 30          # de 5 a 100: despacio, para que alcance a frenar
+velocidad = 30          # de 5 a 100, si no dices otra en la orden ("explora al 60 por ciento")
+velocidad_seguir = 100  # al seguir a alguien, rápido para no quedarse atrás
 distancia_giro_cm = 30  # si ve algo más cerca que esto, busca otro camino
 max_minutos = 30        # por seguridad se detiene solo después de este rato (0 = nunca)
 bateria_min_pct = 15    # con menos batería que esto, deja de explorar

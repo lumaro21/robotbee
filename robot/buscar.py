@@ -75,8 +75,9 @@ class Buscador(Explorador):
     def es_cualquiera(nombre: str | None) -> bool:
         return not nombre or normalizar(nombre) in PALABRAS_ALGUIEN
 
-    def buscar(self, nombre: str | None = None) -> dict:
+    def buscar(self, nombre: str | None = None, velocidad: int | None = None) -> dict:
         """Empieza a buscar a esa persona (o a cualquiera si no se da nombre)."""
+        self._pedir_velocidad(velocidad)
         if self.caras is None or self.celular is None:
             raise ErrorRobot("Para buscar personas necesito la cámara del iPhone y los modelos "
                              "de caras de este PC.")
@@ -98,15 +99,18 @@ class Buscador(Explorador):
             self.buscando = False
             raise
 
-    def iniciar(self) -> dict:
+    def iniciar(self, velocidad: int | None = None) -> dict:
         """Explorar a secas, sin buscar a nadie."""
+        self._pedir_velocidad(velocidad)
         if not self.activo:
             self.buscando, self.objetivo, self.encontrado = False, None, None
             self.cfg = self._cfg_explorar
         return super().iniciar()
 
-    def seguir(self, nombre: str | None = None) -> dict:
-        """Sigue a una persona: a esa (si se dice el nombre) o a la primera que lo mire."""
+    def seguir(self, nombre: str | None = None, velocidad: int | None = None) -> dict:
+        """Sigue a una persona: a esa (si se dice el nombre) o a la primera que lo mire.
+        Por defecto va rápido (velocidad_seguir), para no quedarse atrás."""
+        self._pedir_velocidad(velocidad)
         if self.caras is None or self.celular is None:
             raise ErrorRobot("Para seguir a alguien necesito la cámara del iPhone y los modelos "
                              "de caras de este PC.")
@@ -125,14 +129,16 @@ class Buscador(Explorador):
     def _otras_tareas(self) -> dict:
         return {"seguir": self._seguir}
 
-    def ir_a(self, lugar: str) -> dict:
+    def ir_a(self, lugar: str, velocidad: int | None = None) -> dict:
+        self._pedir_velocidad(velocidad)
         if self.activo:
             self.detener()
         self.buscando, self.objetivo, self.encontrado = False, None, None
         self.cfg = self._cfg_explorar
         return super().ir_a(lugar)
 
-    def volver(self) -> dict:
+    def volver(self, velocidad: int | None = None) -> dict:
+        self._pedir_velocidad(velocidad)
         if not self.activo or self.modo != "volver":
             if self.activo:
                 self.detener()
@@ -155,10 +161,10 @@ class Buscador(Explorador):
         # _preparar corre antes de que _arrancar fije self.modo: se mira lo que se pidió
         return self.seguir_a is not None or (not self.buscando and self._siguiente == "seguir")
 
-    def _arrancar(self, modo: str) -> dict:
+    def _arrancar_con(self, modo: str) -> dict:
         self._siguiente = modo
         try:
-            return super()._arrancar(modo)
+            return super()._arrancar_con(modo)
         finally:
             self._siguiente = None
 
@@ -323,7 +329,7 @@ class Buscador(Explorador):
                     return True  # lo que tiene enfrente es la persona
                 self._rodear_obstaculo()  # se ve lejos: hay algo en medio (una mesa, un sofá)
                 return False
-            m = self.cuerpo.avanzar(min(40.0, max(10.0, d - llegada + 10)), self.cfg.velocidad)
+            m = self.cuerpo.avanzar(min(40.0, max(10.0, d - llegada + 10)), self.velocidad)
             self.pasos += 1
             self.recorrido_cm += max(0.0, m.avance_cm)
             if not m.completado:
@@ -359,7 +365,7 @@ class Buscador(Explorador):
         (Otro nombre que Explorador._rodear, que usa la vuelta a casa.)"""
         self._esquivar()
         if not self._parar.is_set() and self._medir() > self.cfg.distancia_giro_cm:
-            m = self.cuerpo.avanzar(self.cfg.paso_cm, self.cfg.velocidad)
+            m = self.cuerpo.avanzar(self.cfg.paso_cm, self.velocidad)
             self.pasos += 1
             self.recorrido_cm += max(0.0, m.avance_cm)
 
@@ -472,7 +478,7 @@ class Buscador(Explorador):
             if d is None or d <= llegada or donde.get("ancho", 0) >= ANCHO_CERCA:
                 self._parar.wait(0.3)  # ya está cerca: la espera
                 continue
-            m = self.cuerpo.avanzar(min(40.0, max(10.0, d - llegada + 10)), cfg.velocidad)
+            m = self.cuerpo.avanzar(min(40.0, max(10.0, d - llegada + 10)), self.velocidad)
             self.pasos += 1
             self.recorrido_cm += max(0.0, m.avance_cm)
             if not m.completado:

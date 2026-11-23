@@ -77,6 +77,8 @@ class Explorador:
         self.llego = False
         self._ultimos: dict = {}  # los últimos sensores leídos
         self.destino: dict | None = None  # al ir a un lugar: {"lugar", "x_cm", "y_cm"}
+        self.velocidad = self.cfg.velocidad  # la de la orden de ahora (de 5 a 100)
+        self._velocidad_pedida: int | None = None
 
     # --- Encender y apagar ----------------------------------------------------
 
@@ -84,25 +86,32 @@ class Explorador:
     def activo(self) -> bool:
         return self._hilo is not None and self._hilo.is_alive()
 
-    def explorar(self, activar: bool) -> dict:
+    def explorar(self, activar: bool, velocidad: int | None = None) -> dict:
         """Lo que usa la herramienta de Claude: True empieza, False detiene."""
         if activar:
-            return self.iniciar()
+            return self.iniciar(velocidad)
         self.detener()
         return self.estado()
 
-    def iniciar(self) -> dict:
+    def _pedir_velocidad(self, velocidad: int | None) -> None:
+        if velocidad is not None:
+            self._velocidad_pedida = velocidad
+
+    def iniciar(self, velocidad: int | None = None) -> dict:
         """Explorar: andar solo hasta que le digan que pare."""
+        self._pedir_velocidad(velocidad)
         return self._arrancar("explorar")
 
-    def volver(self) -> dict:
+    def volver(self, velocidad: int | None = None) -> dict:
         """Volver al punto donde arrancó (si estaba explorando, deja de explorar)."""
+        self._pedir_velocidad(velocidad)
         if self.activo and self.modo != "volver":
             self.detener()
         return self._arrancar("volver")
 
-    def ir_a(self, lugar: str) -> dict:
+    def ir_a(self, lugar: str, velocidad: int | None = None) -> dict:
         """Ir a un lugar del mapa de la casa ("cocina"). Necesita el mapa (robot.mapa_casa)."""
+        self._pedir_velocidad(velocidad)
         mapa = getattr(self.cuerpo, "mapa_casa", None)
         if mapa is None:
             raise ErrorRobot("No tengo el mapa de la casa activado.")
@@ -125,7 +134,21 @@ class Explorador:
         x0, y0 = o.rastro[0]
         return math.hypot(o.x - x0, o.y - y0)
 
+    def _velocidad_de(self, modo: str) -> int:
+        """La pedida en la orden o, si no se dijo, la de siempre (al seguir, rápido)."""
+        pedida = self._velocidad_pedida
+        if pedida is None:
+            pedida = (getattr(self.cfg, "velocidad_seguir", 100) if modo == "seguir"
+                      else self.cfg.velocidad)
+        return int(max(5, min(100, pedida)))
+
     def _arrancar(self, modo: str) -> dict:
+        try:
+            return self._arrancar_con(modo)
+        finally:
+            self._velocidad_pedida = None  # la próxima orden empieza otra vez sin pedido
+
+    def _arrancar_con(self, modo: str) -> dict:
         with self._candado:
             if self.activo:
                 return self.estado()
@@ -142,6 +165,7 @@ class Explorador:
             self.pasos, self.recorrido_cm, self.esquivados = 0, 0.0, 0
             self.motivo_fin = ""
             self.modo, self.llego = modo, False
+            self.velocidad = self._velocidad_de(modo)
             self._inicio = self._fin = self._reloj()
             self._hilo = threading.Thread(target=self._bucle, name="explorar", daemon=True)
             self._hilo.start()
@@ -180,6 +204,7 @@ class Explorador:
                      "ir": f"yendo {a_lugar((self.destino or {}).get('lugar', '?'))}"
                      }.get(self.modo, "explorando"),
             "llego": self.llego if self.modo in ("volver", "ir") else None,
+            "velocidad_pct": self.velocidad,
             "minutos": round(max(0.0, fin - self._inicio) / 60, 1) if self._inicio else 0.0,
             "pasos": self.pasos,
             "recorrido_cm": round(self.recorrido_cm),
@@ -280,7 +305,7 @@ class Explorador:
                     rectos, desvio_en = 0, self.azar.randint(3, 6)
                 else:
                     paso = min(cfg.paso_cm, max(5.0, d - cfg.distancia_giro_cm + 5))
-                    m = self.cuerpo.avanzar(paso, cfg.velocidad)
+                    m = self.cuerpo.avanzar(paso, self.velocidad)
                     self.pasos += 1
                     self.recorrido_cm += max(0.0, m.avance_cm)
                     if m.avance_cm > 5:
@@ -317,7 +342,8 @@ class Explorador:
 
     def _girar(self, grados: float) -> None:
         if not self._parar.is_set():
-            self.cuerpo.girar(grados, 30)
+            # Los giros, sin pasarse de 50: rápidos se pasan de largo y el rumbo se corre
+            self.cuerpo.girar(grados, min(max(self.velocidad, 20), 50))
 
     def _esquivar(self) -> None:
         """Mira a un lado y al otro, y sigue por donde haya más espacio."""
@@ -350,7 +376,7 @@ class Explorador:
         self.registro("¡Un borde! Me alejo.")
         if self._parar.is_set():
             return
-        self.cuerpo.avanzar(-RETROCESO_BORDE_CM, self.cfg.velocidad)
+        self.cuerpo.avanzar(-RETROCESO_BORDE_CM, self.velocidad)
         self._girar(self.azar.choice((-1, 1)) * self.azar.uniform(120, 180))
 
     def _rodear(self) -> None:
@@ -363,7 +389,7 @@ class Explorador:
         if s.get("borde_adelante") or d is None or d <= self.cfg.distancia_giro_cm:
             return
         m = self.cuerpo.avanzar(min(self.cfg.paso_cm, d - self.cfg.distancia_giro_cm + 5),
-                                self.cfg.velocidad)
+                                self.velocidad)
         self.pasos += 1
         self.recorrido_cm += max(0.0, m.avance_cm)
 
@@ -437,7 +463,7 @@ class Explorador:
                 else:
                     m = self.cuerpo.avanzar(min(objetivo, cfg.paso_cm,
                                                 max(5.0, d - cfg.distancia_giro_cm + 5)),
-                                            cfg.velocidad)
+                                            self.velocidad)
                     self.pasos += 1
                     self.recorrido_cm += max(0.0, m.avance_cm)
                     if not m.completado:
@@ -494,7 +520,7 @@ class Explorador:
     def _desatascar(self) -> None:
         if self._parar.is_set():
             return
-        self.cuerpo.avanzar(-RETROCESO_CM, self.cfg.velocidad)
+        self.cuerpo.avanzar(-RETROCESO_CM, self.velocidad)
         self._girar(self.azar.choice((-1, 1)) * self.azar.uniform(90, 150))
 
     def _adornos(self, empezando: bool) -> None:

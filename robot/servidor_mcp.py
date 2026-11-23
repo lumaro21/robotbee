@@ -100,8 +100,9 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
         return await en_hilo(cuerpo.sensores)
 
     @servidor.tool(structured_output=True)
-    async def avanzar(cm: float, velocidad: int = 40) -> dict[str, Any]:
-        """Avanza en línea recta (cm negativo = retrocede). velocidad de 5 a 100.
+    async def avanzar(cm: float, velocidad: int = 30) -> dict[str, Any]:
+        """Avanza en línea recta (cm negativo = retrocede). velocidad de 5 a 100: deja 30
+        salvo que la persona pida ir más rápido o más despacio.
 
         Frena solo si detecta un obstáculo delante. Devuelve cuánto avanzó de verdad
         y, si no completó el movimiento, el motivo."""
@@ -121,34 +122,35 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
 
     if explorador is not None:
         @servidor.tool(structured_output=True)
-        async def explorar(activar: bool) -> dict[str, Any]:
+        async def explorar(activar: bool, velocidad: int | None = None) -> dict[str, Any]:
             """activar=True: anda solo por la casa esquivando obstáculos, hasta que se le
             ordene parar (no gasta créditos: lo maneja el PC). activar=False: deja de explorar.
-            Devuelve si está explorando, cuánto ha recorrido y, si ya paró, por qué."""
-            return await en_hilo(explorador.explorar, activar)
+            Devuelve si está explorando, cuánto ha recorrido y, si ya paró, por qué.
+            velocidad (5-100): solo si la persona la pide; si no, va al 30 %."""
+            return await en_hilo(explorador.explorar, activar, velocidad)
 
     if explorador is not None:
         @servidor.tool(structured_output=True)
-        async def volver_al_inicio() -> dict[str, Any]:
+        async def volver_al_inicio(velocidad: int | None = None) -> dict[str, Any]:
             """Vuelve al punto donde arrancó el programa, esquivando obstáculos (si estaba
             explorando, deja de explorar). Responde enseguida; al llegar lo dice en voz alta."""
-            return await en_hilo(explorador.volver)
+            return await en_hilo(explorador.volver, velocidad)
 
     if explorador is not None and hasattr(cuerpo, "mapa_casa"):
         @servidor.tool(structured_output=True)
-        async def ir_a(lugar: str) -> dict[str, Any]:
+        async def ir_a(lugar: str, velocidad: int | None = None) -> dict[str, Any]:
             """Va a un lugar de la casa que ya conoce (cocina, sala, baño...) por la ruta del
             mapa, esquivando obstáculos. Responde enseguida; al llegar lo dice en voz alta.
             mapa() muestra el mapa de la casa y los lugares que conoce."""
-            return await en_hilo(explorador.ir_a, lugar)
+            return await en_hilo(explorador.ir_a, lugar, velocidad)
 
     if explorador is not None and hasattr(explorador, "seguir"):
         @servidor.tool(structured_output=True)
-        async def seguir_persona(nombre: str = "") -> dict[str, Any]:
+        async def seguir_persona(nombre: str = "", velocidad: int | None = None) -> dict[str, Any]:
             """Sigue a una persona por la casa: aprende los colores de su ropa cuando lo mira
             y va detrás de ella, aunque camine de espaldas. nombre vacío = a quien lo mire
             primero. Lo maneja el PC, sin gastar créditos; se detiene con detener()."""
-            return await en_hilo(explorador.seguir, nombre or None)
+            return await en_hilo(explorador.seguir, nombre or None, velocidad)
 
         @servidor.tool(structured_output=True)
         async def lugares_vistos() -> dict[str, Any]:
@@ -158,12 +160,12 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
 
     if explorador is not None and hasattr(explorador, "buscar"):
         @servidor.tool(structured_output=True)
-        async def buscar_persona(nombre: str = "") -> dict[str, Any]:
+        async def buscar_persona(nombre: str = "", velocidad: int | None = None) -> dict[str, Any]:
             """Explora la casa mirando con la cámara hasta encontrar a esa persona (una cara
             aprendida) y va hacia ella; nombre vacío = cualquier persona. Lo maneja el PC, sin
             gastar créditos; se detiene con detener() o explorar(false). Responde enseguida
             con el estado; al encontrarla (o rendirse) el robot lo dice en voz alta solo."""
-            return await en_hilo(explorador.buscar, nombre or None)
+            return await en_hilo(explorador.buscar, nombre or None, velocidad)
 
     @servidor.tool(structured_output=True)
     async def posicion() -> dict[str, Any]:

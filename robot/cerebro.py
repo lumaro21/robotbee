@@ -112,6 +112,9 @@ movimiento, mandas una foto al WhatsApp de tu dueño; vigilar(false) lo apaga.""
 
 SISTEMA_EXPLORAR = """
 
+Las herramientas de moverte aceptan velocidad (5 a 100): sin pedido, \
+déjala vacía (vas al 30 %, y al seguir a alguien, al 100 %); úsala solo si la persona dice \
+cómo quiere que vayas ("rápido" = 60, "a toda velocidad" = 100, "despacio" = 20). \
 Con explorar(true) andas solo por la casa esquivando obstáculos con tu sensor de distancia, hasta que te digan «para»; lo maneja el PC y no gasta créditos. Al empezar, di que te pueden detener diciendo «para». explorar(false) lo apaga, y si te piden un movimiento a mano, la exploración se detiene sola. Para buscar a alguien de la casa, usa buscar_persona(nombre): explora mirando con la cámara hasta encontrar esa cara y va hacia ella (sin nombre, busca a cualquier persona). Solo encuentra caras que ya aprendiste. volver_al_inicio() te lleva de \
 vuelta al lugar donde empezaste. Con seguir_persona() vas detrás de alguien por la casa \
 (que te mire un momento al empezar). lugares_vistos() dice qué partes de la casa \

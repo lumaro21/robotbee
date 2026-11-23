@@ -163,6 +163,19 @@ de distancia, así que no gasta créditos de Claude:
 - Se detiene solo con poca batería, si se queda encerrado o tras `max_minutos` (sección
   `[explorar]` de `robot.toml`). Cualquier movimiento a mano también lo detiene.
 
+### La velocidad
+
+Si no dices nada, se mueve al **30 %**, despacio para frenar a tiempo; al **seguirte**, al
+**100 %**. En cualquier orden de moverse puedes decir cómo:
+
+- "explora la casa **al 60 por ciento**", "ve a la cocina **rápido**" (60 %),
+  "vuelve a casa **a toda velocidad**" (100 %), "sígueme **despacio**" (20 %);
+- mientras ya va andando: "**más rápido**", "**más despacio**" o "**velocidad al 80**".
+
+Cuanto más rápido va, desde más lejos empieza a frenar ante un obstáculo (a 100 %, unos
+17 cm antes). Los giros nunca pasan del 50 %, para no perder el rumbo. Los valores por
+defecto están en `[explorar]`: `velocidad` y `velocidad_seguir`.
+
 ### Bordes, escaleras y lados
 
 Con un **sensor de color al frente mirando al piso** (a 1-2 cm), el EV3 frena solo cuando

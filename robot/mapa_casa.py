@@ -364,7 +364,7 @@ class CuerpoConMapa:
             self.mapa_casa.marcar_adelante(o.x, o.y, o.rumbo, "borde")
         return datos
 
-    def avanzar(self, cm: float, velocidad: int = 40):
+    def avanzar(self, cm: float, velocidad: int = 30):
         o = self._cuerpo.odometria
         x0, y0 = o.x, o.y
         m = self._cuerpo.avanzar(cm, velocidad)

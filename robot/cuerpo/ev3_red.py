@@ -21,6 +21,11 @@ GRADOS_POR_SEG_AL_100 = 1000  # velocidad máxima aproximada de un motor grande
 REBUSCAR_CADA_S = 20  # si el EV3 no contesta, buscarlo en la red como mucho cada tanto
 
 
+def distancia_de_frenado(base_cm: float, velocidad: int) -> float:
+    """Más rápido, frena desde más lejos: a 30 % la de siempre; a 100 %, unos 17 cm más."""
+    return base_cm + max(0, velocidad - 30) * 0.25
+
+
 def _limitar(v: float, minimo: int, maximo: int) -> int:
     return int(max(minimo, min(maximo, abs(v))))
 
@@ -257,7 +262,7 @@ class CuerpoEV3Red(Cuerpo):
         datos = {
             "motores": {self._izq: grados_izq * self._signo, self._der: grados_der * self._signo},
             "velocidad": v,
-            "vigilar_cm": self.cfg.distancia_seguridad_cm if vigilar else None,
+            "vigilar_cm": distancia_de_frenado(self.cfg.distancia_seguridad_cm, v) if vigilar else None,
             "vigilar_tacto": True,
             "timeout_s": timeout,
         }
@@ -277,7 +282,7 @@ class CuerpoEV3Red(Cuerpo):
         return (r.get("motivo", "ok"), girado.get(self._izq, 0) * self._signo,
                 girado.get(self._der, 0) * self._signo)
 
-    def avanzar(self, cm: float, velocidad: int = 40) -> Movimiento:
+    def avanzar(self, cm: float, velocidad: int = 30) -> Movimiento:
         validar_rango(cm, MAX_AVANCE_CM, "cm")
         if abs(cm) < 0.5:
             return Movimiento(True, "nada que hacer")
