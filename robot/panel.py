@@ -65,6 +65,9 @@ class Panel:
                         for m in modelos.MODELOS.values()]
         if self.gasto is not None:
             e["gasto_hoy"] = self.gasto.hoy()
+        voces = getattr(self.celular, "voces_pc", None) if self.celular is not None else None
+        if voces is not None and hasattr(voces, "estado"):
+            e["elevenlabs"] = voces.estado()
         if self.celular is not None:
             try:
                 c = self.celular.estado()

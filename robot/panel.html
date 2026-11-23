@@ -208,6 +208,12 @@ kbd { font: 0.8rem var(--mono); border: 1px solid var(--line); border-radius: 4p
     if (e.iphone) chips.appendChild(chip(e.iphone.conectado ? (e.iphone.en_pausa ? "iPhone en pausa" : "iPhone conectado") : "iPhone sin conectar",
                                          e.iphone.conectado ? (e.iphone.en_pausa ? "warn" : "ok") : "warn"));
     chips.appendChild(e.modelo ? chip(e.modelo.nombre, "ok") : chip("Sin clave: modo eco", "warn"));
+    if (e.elevenlabs && e.elevenlabs.elevenlabs) {
+      var el = e.elevenlabs;
+      chips.appendChild(el.sin_creditos
+        ? chip("ElevenLabs sin créditos" + (el.cambiar_solo ? " · habla " + el.respaldo : ""), "warn", el.motivo)
+        : chip("ElevenLabs lista · " + el.voces + " voces", "ok", "Elige la voz en el engranaje del iPhone"));
+    }
     if (e.gasto_hoy) {
       var g = e.gasto_hoy, lim = g.limite_usd || 0, usado = lim ? g.usd / lim : 0;
       chips.appendChild(chip("Hoy $" + g.usd.toFixed(2) + (lim ? " de $" + lim.toFixed(2) : "") + " · " + g.respuestas + " respuestas",

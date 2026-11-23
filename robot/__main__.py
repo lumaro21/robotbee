@@ -78,8 +78,32 @@ def main(argv=None) -> int:
         return 1
     guardar_qr(url, celular.carpeta / "qr.svg")
     try:  # voces naturales generadas en el PC (Piper)
+        from robot.voz.elevenlabs import ElevenLabs, VocesMixtas, leer_clave
         from robot.voz.voz_natural import VocesPC
-        voces_pc = VocesPC()
+        clave_eleven = leer_clave()
+        voces_pc = VocesMixtas(
+            VocesPC(), ElevenLabs(clave_eleven, cfg.elevenlabs.modelo) if clave_eleven else None,
+            respaldo=cfg.elevenlabs.respaldo, cambiar_solo=cfg.elevenlabs.cambiar_solo,
+            registro=registro)
+        if clave_eleven:
+            voces = voces_pc.cargar_voces()
+            registro(f"ElevenLabs: {len(voces)} voces en tu cuenta"
+                     + (f" ({', '.join(v['nombre'] for v in voces[:6])}"
+                        + ("…" if len(voces) > 6 else "") + ")" if voces else "")
+                     + ". Elígela en el engranaje del iPhone.")
+
+            def ajustar(datos: dict) -> None:  # el engranaje del iPhone: cambiar sola o no
+                if "cambiar_solo" in datos:
+                    voces_pc.cambiar_solo = bool(datos["cambiar_solo"])
+                    try:
+                        from robot.config import guardar_valor
+                        guardar_valor("elevenlabs", "cambiar_solo", voces_pc.cambiar_solo)
+                    except OSError:
+                        pass
+                    registro("ElevenLabs: " + ("si se acaban los créditos, cambio sola a "
+                                               f"{voces_pc.respaldo}." if voces_pc.cambiar_solo
+                                               else "no cambio sola de voz."))
+            celular.al_ajustar = ajustar
         if voces_pc.disponibles():
             celular.voces_pc = voces_pc
             if cfg.celular.voz_pc:

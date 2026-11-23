@@ -129,6 +129,15 @@ class ConfigBuscar:
 
 
 @dataclass
+class ConfigElevenLabs:
+    # Voz de ElevenLabs (la clave va en datos/clave_elevenlabs.txt). Las voces de tu cuenta
+    # salen en el engranaje del iPhone; para usarla siempre: [celular] voz_pc = "eleven:<voice_id>".
+    modelo: str = "eleven_flash_v2_5"  # el más rápido; "eleven_multilingual_v2" suena un poco mejor
+    respaldo: str = "daniela"  # la voz del PC cuando ElevenLabs no puede
+    cambiar_solo: bool = True  # si se acaban los créditos, pasa sola a la de respaldo
+
+
+@dataclass
 class ConfigGasto:
     # Hoy no gasto más que esto en Claude (dólares; 0 = sin límite). Al llegar, deja de
     # pensar con Claude hasta mañana; las órdenes sencillas (parar, música...) siguen.
@@ -170,6 +179,7 @@ class Config:
     buscar: ConfigBuscar = field(default_factory=ConfigBuscar)
     mapa: ConfigMapa = field(default_factory=ConfigMapa)
     gasto: ConfigGasto = field(default_factory=ConfigGasto)
+    elevenlabs: ConfigElevenLabs = field(default_factory=ConfigElevenLabs)
 
 
 def _armar(clase, datos: dict):
@@ -233,7 +243,9 @@ def cargar_config(ruta: Path = ARCHIVO) -> Config:
     buscar = _armar(ConfigBuscar, datos.pop("buscar", {}))
     mapa = _armar(ConfigMapa, datos.pop("mapa", {}))
     gasto = _armar(ConfigGasto, datos.pop("gasto", {}))
+    elevenlabs = _armar(ConfigElevenLabs, datos.pop("elevenlabs", {}))
     return _armar(Config, {**datos, "ev3": ev3, "celular": celular, "voz": voz,
                            "whatsapp": whatsapp, "musica": musica, "busqueda": busqueda,
                            "vigilante": vigilante, "caras": caras, "explorar": explorar,
-                           "buscar": buscar, "mapa": mapa, "gasto": gasto})
+                           "buscar": buscar, "mapa": mapa, "gasto": gasto,
+                           "elevenlabs": elevenlabs})
