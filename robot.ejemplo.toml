@@ -134,6 +134,13 @@ distancia_llegada_cm = 50   # se detiene a esta distancia de la persona
 campo_vision_grados = 60    # lo que abarca la cámara del iPhone de lado a lado
 camara_espejo = false       # true si al ver a la persona gira para el lado contrario
 
+[elevenlabs]
+# Voz de ElevenLabs, la más humana. La clave va en datos/clave_elevenlabs.txt.
+# Las voces de tu cuenta salen en el engranaje del iPhone ("ElevenLabs · Nombre").
+modelo = "eleven_flash_v2_5"   # el más rápido; "eleven_multilingual_v2" suena un poco mejor
+respaldo = "daniela"           # la voz del PC cuando ElevenLabs no puede
+cambiar_solo = true            # si se acaban los créditos, pasa sola a la de respaldo
+
 [gasto]
 # Hoy no gasto más que esto en Claude (dólares; 0 = sin límite). Al llegar, deja de pensar
 # con Claude hasta mañana; lo sencillo (parar, música, la hora) sigue funcionando.

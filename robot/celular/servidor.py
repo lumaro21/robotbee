@@ -82,6 +82,7 @@ class Celular:
         self.al_informar_voces = None  # función(datos)
         self.vigilando = False
         self.voces_pc = None  # robot.voz.voz_natural.VocesPC: voces naturales generadas en el PC
+        self.al_ajustar = None  # función(dict): ajustes del engranaje (ElevenLabs: cambiar sola)
         # La última frase que el iPhone terminó de decir (para sincronizar, p. ej. la foto
         # con el "¡Whiskey!"), el destello de la cámara y el aviso de que se conectó.
         self._hablado = 0
@@ -261,7 +262,10 @@ class Celular:
                  "oido": self._oido, "gasto_hoy": self.gasto_hoy,
                  "voz_iphone": self.cfg.voz_iphone, "vigilando": self.vigilando,
                  "voces_pc": self.voces_pc.disponibles() if self.voces_pc else [],
-                 "voz_pc": self.cfg.voz_pc, "destello": self._destello}
+                 "voz_pc": self.cfg.voz_pc, "destello": self._destello,
+                 "elevenlabs": (self.voces_pc.estado()
+                                if self.voces_pc is not None and hasattr(self.voces_pc, "estado")
+                                else None)}
         if ultimo_dicho is not None:
             datos["decir"] = self.frases_desde(ultimo_dicho)
         return datos
@@ -410,6 +414,21 @@ class _Manejador(BaseHTTPRequestHandler):
             except ErrorVoz as e:
                 return self._texto(400, str(e))
             return self._responder(200, audio, "audio/wav")
+        if ruta == "/ajustes":  # ajustes del engranaje (por ahora: ElevenLabs cambia sola o no)
+            if not self._token_ok():
+                return self._texto(403, "Código de acceso inválido.")
+            largo = int(self.headers.get("Content-Length") or 0)
+            if not 0 < largo <= 2000:
+                return self._texto(413, "Ajustes vacíos o demasiado grandes.")
+            try:
+                datos = json.loads(self.rfile.read(largo).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return self._texto(400, "Eso no es JSON.")
+            if not isinstance(datos, dict):
+                return self._texto(400, "Se esperaba un objeto.")
+            if self.celular.al_ajustar is not None:
+                self.celular.al_ajustar(datos)
+            return self._json(200, {"ok": True})
         if ruta == "/voces":  # qué voces tiene el iPhone y cuál eligió
             if not self._token_ok():
                 return self._texto(403, "Código de acceso inválido.")

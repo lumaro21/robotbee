@@ -74,6 +74,22 @@ Decir "¡para!" o "¡alto!" detiene los motores al instante, sin pasar por Claud
 La clave de Anthropic se lee de la variable `ANTHROPIC_API_KEY` o del archivo
 `datos\clave_anthropic.txt`. Sin clave, el robot funciona en modo eco: repite lo que oye.
 
+### Voz de ElevenLabs
+
+La voz más humana, en la nube:
+
+1. Guarda tu clave de ElevenLabs (sola, en una línea) en `datos\clave_elevenlabs.txt`.
+   Créala con permisos solo de *Text to Speech* (Access) y *Voices* (Read).
+2. Reinicia el robot: en el registro dice cuántas voces tiene tu cuenta.
+3. En el iPhone toca el **engranaje** y elige "ElevenLabs · Nombre" en *Voz*. Debajo está
+   la casilla **"Si ElevenLabs se queda sin créditos, usar la voz del PC"**: marcada, cambia
+   sola a Daniela cuando se acaban (y cada hora vuelve a probar); desmarcada, no cambia.
+
+Las frases ya dichas quedan guardadas en `datos\voces_elevenlabs`, así que "¿Sí? Dime." y
+los saludos no gastan créditos más de una vez. El panel muestra si ElevenLabs está lista o
+sin créditos. Solo se envía a ElevenLabs el texto que dice el robot. Ajustes en
+`[elevenlabs]` de `robot.toml`.
+
 ### Cambiar el modelo de Claude por voz
 
 "Hey RobotBee, cambia a Sonnet" (o "usa Haiku", "ponte en modo Opus", "usa el más barato")
