@@ -84,7 +84,8 @@ def main(argv=None) -> int:
         voces_pc = VocesMixtas(
             VocesPC(), ElevenLabs(clave_eleven, cfg.elevenlabs.modelo) if clave_eleven else None,
             respaldo=cfg.elevenlabs.respaldo, cambiar_solo=cfg.elevenlabs.cambiar_solo,
-            registro=registro)
+            registro=registro,
+            voces_extra=[{"id": cfg.elevenlabs.voz_id, "nombre": cfg.elevenlabs.nombre_voz}])
         if clave_eleven:
             voces = voces_pc.cargar_voces()
             registro(f"ElevenLabs: {len(voces)} voces en tu cuenta"

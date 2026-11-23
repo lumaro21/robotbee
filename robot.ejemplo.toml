@@ -138,6 +138,9 @@ camara_espejo = false       # true si al ver a la persona gira para el lado cont
 # Voz de ElevenLabs, la más humana. La clave va en datos/clave_elevenlabs.txt.
 # Las voces de tu cuenta salen en el engranaje del iPhone ("ElevenLabs · Nombre").
 modelo = "eleven_flash_v2_5"   # el más rápido; "eleven_multilingual_v2" suena un poco mejor
+# Si la clave no tiene el permiso Voices: Read, pon aquí la voz a mano (su Voice ID)
+voz_id = ""
+nombre_voz = "Mi voz"
 respaldo = "daniela"           # la voz del PC cuando ElevenLabs no puede
 cambiar_solo = true            # si se acaban los créditos, pasa sola a la de respaldo
 
