@@ -117,7 +117,7 @@ class CuerpoSimulado(Cuerpo):
             datos["borde_adelante"] = borde
         return datos
 
-    def avanzar(self, cm: float, velocidad: int = 40) -> Movimiento:
+    def avanzar(self, cm: float, velocidad: int = 30) -> Movimiento:
         validar_rango(cm, MAX_AVANCE_CM, "cm")
         o = self.odometria
         if cm > 0 and self._ve_borde(o.x, o.y, o.rumbo):

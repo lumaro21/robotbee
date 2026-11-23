@@ -106,7 +106,9 @@ class ConfigCaras:
 class ConfigExplorar:
     # "RobotBee, explora la casa": anda solo esquivando obstáculos hasta que le digas "¡para!"
     paso_cm: float = 30.0  # cuánto avanza de una vez antes de volver a mirar
-    velocidad: int = 30  # de 5 a 100: despacio, para que el sensor alcance a frenar
+    # Velocidad (de 5 a 100) si no se dice otra en la orden ("explora la casa al 60 %").
+    velocidad: int = 30  # despacio por defecto, para que el sensor alcance a frenar
+    velocidad_seguir: int = 100  # al seguir a alguien: rápido, para no quedarse atrás
     distancia_giro_cm: float = 30.0  # si ve algo más cerca que esto, busca otro camino
     max_minutos: float = 30.0  # por seguridad se detiene solo después de este rato (0 = nunca)
     bateria_min_pct: int = 15  # con menos batería que esto, deja de explorar

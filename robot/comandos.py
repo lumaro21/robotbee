@@ -17,7 +17,8 @@ DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "doming
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre")
 NUMEROS = {"uno": 1, "un": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
-           "siete": 7, "ocho": 8, "nueve": 9, "quince": 15, "diez": 10, "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50,
+           "siete": 7, "ocho": 8, "nueve": 9, "quince": 15, "diez": 10,
+           "veinticinco": 25, "setentaicinco": 75, "veinte": 20, "treinta": 30, "cuarenta": 40, "cincuenta": 50,
            "sesenta": 60, "setenta": 70, "ochenta": 80, "noventa": 90, "cien": 100,
            "maximo": 100, "minimo": 10}
 # Si el pedido de música trae estas palabras, no es música: va a Claude
@@ -86,6 +87,40 @@ _LIMITE = re.compile(
 _GASTADO = re.compile(
     r"^(?:cuanto|que tanto)\s+(?:llevas\s+|has\s+)?(?:gastado|gastaste|has gastado|llevas)"
     r"(?:\s+hoy)?(?:\s+en\s+claude)?$|^cuanto llevo gastado(?:\s+hoy)?$")
+# La velocidad dicha al final de una orden de moverse: "explora la casa al 60 por ciento",
+# "ve a la cocina rápido", "sígueme despacio"
+_VEL_NUMERO = re.compile(
+    r"\s+(?:a|al|con|en)\s+(?:(?:una|la)\s+)?(?:velocidad\s+(?:de\s+|del\s+)?)?(?:el\s+)?"
+    r"(?P<n>\w+)(?:\s*(?:por\s*ciento|porciento))?$")
+_VEL_PALABRAS = [
+    (re.compile(r"\s+(?:a toda velocidad|a maxima velocidad|a tope|a fondo|lo mas rapido(?: que puedas)?"
+                r"|muy rapido|rapidisimo)$"), 100),
+    (re.compile(r"\s+(?:rapido|rapidito|deprisa|aprisa)$"), 60),
+    (re.compile(r"\s+(?:muy despacio|muy lento|despacito)$"), 15),
+    (re.compile(r"\s+(?:despacio|lento|lentamente|con calma|suave)$"), 20),
+]
+# Cambiar la velocidad de lo que ya está haciendo: "más rápido", "velocidad al 80"
+_VEL_CAMBIO = re.compile(
+    r"^(?:(?:ve|anda|camina|muevete|sigue)\s+)?(?:un\s+poco\s+)?mas\s+"
+    r"(?P<dir>rapido|deprisa|aprisa|despacio|lento)$")
+_VEL_FIJAR = re.compile(
+    r"^(?:(?:pon|cambia|sube|baja|ponte)\s+)?(?:la\s+|tu\s+|a\s+)?velocidad\s+(?:a|al|en|de)\s+"
+    r"(?P<n>\w+)(?:\s*(?:por\s*ciento|porciento))?$|^(?:ve|anda)\s+a\s+toda\s+velocidad$")
+ORDENES_DE_MOVERSE = ("explorar", "volver", "ir", "buscar", "seguir")
+
+
+def extraer_velocidad(t: str) -> tuple[str, int | None]:
+    """«explora la casa al 60» -> («explora la casa», 60). Sin velocidad: (t, None)."""
+    m = _VEL_NUMERO.search(t)
+    if m and _numero(m.group("n")) is not None:
+        return t[:m.start()], max(5, min(100, _numero(m.group("n"))))
+    for patron, velocidad in _VEL_PALABRAS:
+        m = patron.search(t)
+        if m:
+            return t[:m.start()], velocidad
+    return t, None
+
+
 _ADIOS = re.compile(r"^(?:adios|chao|hasta luego|nos vemos|hasta manana|buenas noches)$")
 
 FRASES_LOCALES = {
@@ -118,6 +153,14 @@ def interpretar(texto: str) -> tuple[str, object] | None:
         return None
     if _DEJAR_EXPLORAR.match(t):
         return "dejar_explorar", None
+    m = _VEL_CAMBIO.match(t)
+    if m:
+        return "velocidad", ("+" if m.group("dir") in ("rapido", "deprisa", "aprisa") else "-", None)
+    m = _VEL_FIJAR.match(t)
+    if m:
+        n = 100 if m.group("n") is None else _numero(m.group("n"))
+        if n is not None:
+            return "velocidad", ("=", max(5, min(100, n)))
     m = _LIMITE.match(t)
     if m and _numero(m.group("n")) is not None:
         return "limite", _numero(m.group("n"))
@@ -205,10 +248,17 @@ class ComandosLocales:
 
     def atender(self, texto: str) -> str | None:
         """La respuesta para decir en voz alta, o None si este pedido es para Claude."""
-        orden = interpretar(texto)
+        # "explora la casa al 60 por ciento": la velocidad se separa de la orden
+        sin_velocidad, velocidad = extraer_velocidad(normalizar(texto))
+        orden = interpretar(sin_velocidad) if velocidad is not None else None
+        if orden is None or orden[0] not in ORDENES_DE_MOVERSE:
+            orden, velocidad = interpretar(texto), None
         if orden is None:
             return None
         accion, dato = orden
+        self._velocidad = velocidad
+        if accion == "velocidad":
+            return self._cambiar_velocidad(dato)
         if accion in ("musica", "controlar", "volumen") and self.musica is None:
             return None
         if accion in ("explorar", "dejar_explorar", "volver", "ir", "olvidar_mapa") \
@@ -240,28 +290,30 @@ class ComandosLocales:
                 return None  # no es una cara que conozca: quizá es otra cosa, que lo vea Claude
         try:
             if accion == "seguir":
-                b.seguir(dato)
+                b.seguir(dato, self._velocidad)
                 if b.seguir_a:
                     return (f"¡Voy a seguir a {b.seguir_a}! Que me mire un momento para "
                             "reconocer su ropa.")
                 return ("¡Te sigo! Mírame un momento para reconocer tu ropa, y dime «para» "
                         "cuando quieras que me detenga.")
             if accion == "buscar":
-                b.buscar(dato)
+                b.buscar(dato, self._velocidad)
                 quien = "a alguien" if b.objetivo is None else f"a {b.objetivo}"
                 return f"¡Voy a buscar {quien}! Dime «para» si quieres que me detenga."
             if accion == "explorar":
                 if self.explorador.activo:
                     return "Ya estoy explorando. Dime «para» cuando quieras que me detenga."
-                self.explorador.iniciar()
-                return "¡Me voy a explorar! Dime «para» cuando quieras que me detenga."
+                self.explorador.iniciar(self._velocidad)
+                return ("¡Me voy a explorar" + self._a_velocidad() +
+                        "! Dime «para» cuando quieras que me detenga.")
             if accion == "ir":
                 try:
-                    self.explorador.ir_a(dato)
+                    self.explorador.ir_a(dato, self._velocidad)
                 except ErrorRobot as e:
                     return str(e)
                 from robot.vision.lugares import a_lugar
-                return f"¡Voy {a_lugar(dato)}! Dime «para» si quieres que me detenga."
+                return (f"¡Voy {a_lugar(dato)}{self._a_velocidad()}! Dime «para» si "
+                        "quieres que me detenga.")
             if accion == "olvidar_mapa":
                 mapa = getattr(self.explorador.cuerpo, "mapa_casa", None)
                 if mapa is None:
@@ -272,8 +324,9 @@ class ComandosLocales:
                 from robot.explorar import LLEGADA_CM
                 if self.explorador.distancia_al_inicio() <= LLEGADA_CM:
                     return "Ya estoy en el punto de partida."
-                self.explorador.volver()
-                return "¡Vuelvo al punto de partida! Dime «para» si quieres que me detenga."
+                self.explorador.volver(self._velocidad)
+                return ("¡Vuelvo al punto de partida" + self._a_velocidad() +
+                        "! Dime «para» si quieres que me detenga.")
             if accion == "dejar_explorar":
                 modo = getattr(self.explorador, "modo", "explorar")
                 if not self.explorador.detener():
@@ -308,6 +361,24 @@ class ComandosLocales:
             return f"No pude hacerlo: {e}"
         return None
 
+
+    _velocidad: int | None = None
+
+    def _a_velocidad(self) -> str:
+        return f" al {self._velocidad} por ciento" if self._velocidad is not None else ""
+
+    def _cambiar_velocidad(self, dato) -> str | None:
+        """Cambia la velocidad de lo que está haciendo ahora ("más rápido", "velocidad al 80")."""
+        e = self.explorador
+        if e is None or not hasattr(e, "velocidad"):
+            return None
+        if not e.activo:
+            return ("Ahora estoy quieto. Dímelo junto con la orden, por ejemplo: explora la casa "
+                    "al 60 por ciento.")
+        signo, n = dato
+        nueva = n if signo == "=" else e.velocidad + (20 if signo == "+" else -15)
+        e.velocidad = int(max(5, min(100, nueva)))
+        return f"Listo, voy al {e.velocidad} por ciento."
 
     def _modelo(self, accion: str, modelo: str | None) -> str | None:
         if self.cerebro is None:
