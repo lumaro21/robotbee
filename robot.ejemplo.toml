@@ -3,6 +3,9 @@
 
 # Para hablarle: "Hey RobotBee, ..." (también sirve "Oye" o "Ey" antes del nombre)
 nombre = "RobotBee"
+# También responde a estos nombres. Los cortos ("Bee") cuentan al principio con una pausa
+# ("Bee, ¿qué hora es?") o después de "hey/oye" ("oye Bee...").
+apodos = ["Roberto", "Bee"]
 
 # El robot frena solo si ve algo más cerca que esto (cm).
 distancia_seguridad_cm = 15
@@ -191,3 +194,10 @@ telefono = ""
 
 [karaoke]
 minutos = 8  # cuánto bailan los ojos con la música («karaoke de …»)
+
+[pc]
+# Si el PC se queda con menos memoria libre que esto (MB) por un rato, lo dice en voz alta:
+# con poca memoria, Windows saca a Whisper de la RAM y el robot responde lento.
+avisar_memoria = true
+memoria_minima_mb = 800
+repetir_aviso_min = 30

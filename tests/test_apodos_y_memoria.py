@@ -1,0 +1,75 @@
+"""Responde a varios nombres (RobotBee, Roberto, Bee) y avisa si el PC se queda sin memoria."""
+from robot.config import ConfigPC
+from robot.salud_pc import AvisoMemoria
+from robot.voz.activacion import Activacion
+
+
+def test_responde_a_cualquiera_de_sus_nombres():
+    a = Activacion("RobotBee", apodos=["Roberto", "Bee"])
+    for texto, pedido in [("Hey RobotBee, ¿qué ves?", "¿qué ves?"),
+                          ("Roberto, ¿qué hora es?", "¿qué hora es?"),
+                          ("Oye Roberto cuéntame un chiste", "cuéntame un chiste"),
+                          ("Bee, ¿qué hora es?", "¿qué hora es?"),
+                          ("Oye Bee, baila", "baila"),
+                          ("Hey, B, ¿qué tal?", "¿qué tal?"),
+                          ("Robot B, hola", "hola")]:
+        assert a.revisar(texto, ahora=0) == pedido, texto
+        assert a.via == "nombre"
+
+
+def test_un_apodo_corto_no_lo_despierta_por_accidente():
+    a = Activacion("RobotBee", apodos=["Roberto", "Bee"])
+    for texto in ("Vi una película ayer", "Beso para ti", "B de burro", "Ruperto vino ayer",
+                  "Le dije a Juan que bee"):
+        assert a.revisar(texto, ahora=0) is None, texto
+
+
+def test_sin_apodos_sigue_igual():
+    a = Activacion("RobotBee")
+    assert a.revisar("Hey RobotBee, ven", ahora=0) == "ven"
+    assert a.revisar("Bee, ven", ahora=0) is None  # sin apodos, "Bee" solo no es su nombre
+
+
+def test_el_cerebro_sabe_sus_otros_nombres():
+    from robot.cerebro import Cerebro
+    from tests.test_conversacion import ClienteEnVivo, Servidor
+    c = Cerebro(Servidor(), "RobotBee", cliente=ClienteEnVivo(), registro=lambda *_: None,
+                apodos=["Roberto", "Bee"])
+    assert "También te llaman Roberto o Bee" in c.sistema
+
+
+def memoria(libres, cfg=None):
+    lecturas = iter(libres)
+    dichos, reloj = [], [0.0]
+    a = AvisoMemoria(dichos.append, registro=lambda *_: None, cfg=cfg or ConfigPC(),
+                     leer=lambda: {"libre_mb": next(lecturas), "total_mb": 8000, "usado_pct": 90},
+                     programas=lambda: [("Chrome", 3000), ("VS Code", 2900)],
+                     reloj=lambda: reloj[0])
+    return a, dichos, reloj
+
+
+def test_avisa_si_la_memoria_sigue_baja_y_nombra_que_cerrar():
+    a, dichos, reloj = memoria([600, 2000, 600, 500, 400, 450])
+    assert a.revisar() is None  # un momento bajo pasa solo
+    assert a.revisar() is None and not a.ultima["baja"]
+    assert a.revisar() is None
+    assert "cierra Chrome o VS Code" in a.revisar()  # sigue baja: avisa
+    reloj[0] += 60
+    assert a.revisar() is None  # no lo repite enseguida
+    reloj[0] += 31 * 60
+    assert a.revisar() is not None
+    assert len(dichos) == 2 and a.ultima["baja"]
+
+
+def test_se_puede_apagar_el_aviso():
+    a, dichos, _ = memoria([100] * 5, ConfigPC(avisar_memoria=False))
+    for _ in range(5):
+        a.revisar()
+    assert dichos == [] and a.ultima["baja"]
+
+
+def test_lee_la_memoria_de_verdad():
+    a = AvisoMemoria(lambda t: None, registro=lambda *_: None)
+    assert a.resumen().startswith("PC: ")
+    a.revisar()
+    assert a.ultima["total_mb"] > 0

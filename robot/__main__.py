@@ -236,6 +236,7 @@ def main(argv=None) -> int:
     else:
         gasto = Gasto(limite_usd=cfg.gasto.limite_diario_usd, aviso_pct=cfg.gasto.avisar_al_pct)
         cerebro = Cerebro(servidor, cfg.nombre, cfg.voz.modelo_claude, cfg.voz.esfuerzo,
+                          apodos=cfg.apodos,
                           cfg.voz.olvidar_tras_min * 60, cliente=cliente, registro=registro,
                           conversacion=conversacion,
                           correo_dueno=google.correo if google else "", gasto=gasto,
@@ -304,12 +305,17 @@ def main(argv=None) -> int:
     from robot.bateria import AvisoBateria
     bateria = AvisoBateria(cuerpo, avisar, registro)
     bateria.iniciar()
+    # La memoria del PC: si se queda sin ella, el robot responde lento; avisa por voz
+    from robot.salud_pc import AvisoMemoria
+    memoria_pc = AvisoMemoria(avisar, registro, cfg.pc)
+    registro(memoria_pc.resumen())
+    memoria_pc.iniciar()
     # El panel en el navegador de este PC
     from robot.comandos import _guardar_modelo_en_config
     from robot.panel import Panel
     panel = Panel(cuerpo, cfg.nombre, explorador, cerebro, celular, bateria, asistente, gasto,
                   leer_registro=lambda: list(REGISTRO), guardar_modelo=_guardar_modelo_en_config,
-                  puerto=cfg.puerto_panel)
+                  puerto=cfg.puerto_panel, memoria_pc=memoria_pc)
     try:
         url_panel = panel.iniciar()
         registro(f"Panel del robot: {url_panel}")
@@ -330,7 +336,8 @@ def main(argv=None) -> int:
                      name="mcp", daemon=True).start()
     registro(f"Herramientas para Claude Code: http://127.0.0.1:{cfg.puerto_mcp}/mcp")
     registro(f"Listo. Abre en el iPhone: {url}")
-    registro(f'Para hablarle: "Hey {cfg.nombre}, ..." o toca su cara y habla.')
+    otros = f" (o {', '.join(cfg.apodos)})" if cfg.apodos else ""
+    registro(f'Para hablarle: "Hey {cfg.nombre}, ..."{otros} o toca su cara y habla.')
     registro(f'Para que ande solo: "Hey {cfg.nombre}, explora la casa" o "busca a ...". '
              'Para detenerlo: "¡para!"')
     try:
@@ -343,6 +350,7 @@ def main(argv=None) -> int:
         vida.detener()
         explorador.detener()
         bateria.detener()
+        memoria_pc.detener()
         panel.detener()
         asistente.detener()
         recordatorios.detener()
