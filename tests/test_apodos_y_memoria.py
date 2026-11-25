@@ -84,3 +84,25 @@ def test_lee_la_memoria_de_verdad():
     assert a.resumen().startswith("PC: ")
     a.revisar()
     assert a.ultima["total_mb"] > 0
+
+
+def test_si_lo_llaman_mientras_piensa_contesta_ya():
+    import threading
+    import time
+
+    from robot import frases
+    from tests.test_conversacion import CerebroEnVivo, armar, esperar
+
+    soltar = threading.Event()
+    cerebro = CerebroEnVivo(["Listo, ya llegué."])
+    cerebro.antes_de_cada = lambda parte: soltar.wait(5)  # Claude se queda esperando al EV3
+    a, celular, _ = armar(cerebro=cerebro)
+    celular.al_recibir_voz(b"Robot, ve a la cocina", False)
+    assert esperar(lambda: a._pensando)
+    celular.al_recibir_voz(b"Robot", False)  # lo llaman mientras tanto
+    assert esperar(lambda: any(f in frases.FRASES["ocupado"] for f in celular.frases))
+    soltar.set()
+    assert esperar(lambda: "Listo, ya llegué." in celular.frases)
+    time.sleep(0.1)
+    assert len(cerebro.pedidos) == 1  # el llamado no hizo fila
+    a.detener()

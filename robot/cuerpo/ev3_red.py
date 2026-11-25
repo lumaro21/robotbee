@@ -19,6 +19,10 @@ from robot.ev3_red.llaves import CARPETA, asegurar_codigo
 
 GRADOS_POR_SEG_AL_100 = 1000  # velocidad máxima aproximada de un motor grande
 REBUSCAR_CADA_S = 20  # si el EV3 no contesta, buscarlo en la red como mucho cada tanto
+# Si el EV3 no contestó, durante este rato las órdenes fallan enseguida en vez de esperar cada
+# una su tiempo (con el WiFi caído, una respuesta de Claude llegó a tardar 3,5 minutos).
+CAIDO_S = 15
+ESPERA_S = 8  # lo que espera una orden rápida (sensores, pantalla); los movimientos, más
 
 
 def distancia_de_frenado(base_cm: float, velocidad: int) -> float:
@@ -70,6 +74,7 @@ class CuerpoEV3Red(Cuerpo):
         self._cliente_propio = cliente is None  # en las pruebas el cliente viene armado
         self._buscando = threading.Lock()
         self._ultima_busqueda = -REBUSCAR_CADA_S
+        self._caido_hasta = 0.0  # hasta cuándo se da por caída la conexión
         self.registro = print
         # Giroscopio (si hay uno conectado): dice cuánto giró de verdad, sin que las ruedas
         # patinen. None = todavía no se sabe si hay; el signo se ajusta solo según cómo esté puesto.
@@ -91,13 +96,20 @@ class CuerpoEV3Red(Cuerpo):
             if not e.ip or not certificado.exists():
                 raise ErrorRobot("Falta instalar el servidor en el EV3: "
                                  "python -m robot.ev3_red instalar")
-            self._cliente = ClienteEV3(e.ip, e.puerto_red, certificado, asegurar_codigo())
+            self._cliente = ClienteEV3(e.ip, e.puerto_red, certificado, asegurar_codigo(),
+                                       timeout_s=ESPERA_S)
         return self._cliente
 
     def _pedir(self, metodo: str, ruta: str, datos: dict | None = None,
                timeout_s: float | None = None, reintentar: bool = True) -> dict:
+        if time.monotonic() < self._caido_hasta:
+            raise ErrorRobot(f"El EV3 ({self.cfg.ev3.ip}) no está respondiendo: se cayó la "
+                             "conexión hace un momento (¿WiFi débil?). No intentes más "
+                             "movimientos por ahora; avísale a la persona.")
         try:
-            return self._c().pedir(metodo, ruta, datos, timeout_s, reintentar)
+            r = self._c().pedir(metodo, ruta, datos, timeout_s, reintentar)
+            self._caido_hasta = 0.0
+            return r
         except ErrorEV3Red as ex:
             raise ErrorRobot(f"El EV3 dijo: {ex}") from ex
         except ConnectionError as ex:
@@ -112,6 +124,7 @@ class CuerpoEV3Red(Cuerpo):
                     raise ErrorRobot(f"El EV3 dijo: {ex2}") from ex2
                 except ConnectionError:
                     pass
+            self._caido_hasta = time.monotonic() + CAIDO_S  # las próximas fallan enseguida
             raise ErrorRobot(f"No pude hablar con el EV3 ({self.cfg.ev3.ip}). ¿Está encendido, "
                              f"en el WiFi y con su servidor corriendo? Detalle: {ex}") from ex
 

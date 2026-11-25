@@ -394,3 +394,36 @@ def test_sin_pantalla_si_se_desactiva(ev3):
     cuerpo.avanzar(10)
     time.sleep(0.2)
     assert hw.pantalla.datos["emocion"] == "neutral" and hw.pantalla.datos["texto"] == ""
+
+
+def test_si_el_ev3_se_cae_las_ordenes_fallan_enseguida(ev3):
+    """Con el WiFi caído, no espera ni busca el EV3 en la red en cada orden."""
+    import time as _time
+
+    from robot.cuerpo import ev3_red as modulo
+    cuerpo, _ = ev3()
+    assert cuerpo.sensores()  # funciona
+
+    llamadas = []
+
+    class ClienteCaido:
+        def pedir(self, *a, **k):
+            llamadas.append(a[1])
+            _time.sleep(0.2)  # como si esperara la red
+            raise ConnectionError("timed out")
+
+        def cerrar(self):
+            pass
+
+    cuerpo._cliente = ClienteCaido()
+    with pytest.raises(ErrorRobot, match="No pude hablar con el EV3"):
+        cuerpo.sensores()
+    inicio = _time.monotonic()
+    for _ in range(5):  # Claude insiste: cada orden falla ya, sin tocar la red
+        with pytest.raises(ErrorRobot, match="no está respondiendo"):
+            cuerpo.avanzar(10)
+    assert _time.monotonic() - inicio < 0.5 and len(llamadas) == 1
+    cuerpo._caido_hasta = _time.monotonic() - 1  # pasaron los 15 s: vuelve a intentar
+    with pytest.raises(ErrorRobot, match="No pude hablar"):
+        cuerpo.sensores()
+    assert len(llamadas) == 2 and modulo.CAIDO_S == 15

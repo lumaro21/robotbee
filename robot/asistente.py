@@ -182,6 +182,15 @@ class Asistente:
             # un "sí" dicho a tiempo no se pierde.
             pedido = self.activacion.revisar(texto, forzado, ahora=llego)
             if pedido is None:
+                self.registro("  (no oí mi nombre: no era para mí)")
+                self._volver_a_esperar()
+                continue
+            if not pedido and self._pensando:
+                # Solo lo llamaron mientras está ocupado en otra cosa (por ejemplo, esperando
+                # al EV3): contesta ya, en vez de hacer fila detrás de lo que está haciendo.
+                self.registro("  (me llamaron mientras pensaba: aviso que sigo en eso)")
+                self.celular.decir(frases.elegir("ocupado"))
+                self.activacion.abrir()
                 self._volver_a_esperar()
                 continue
             via = getattr(self.activacion, "via", None)

@@ -13,6 +13,8 @@ from datetime import datetime
 
 FRASES = {
     # Lo llamaron por su nombre, sin pedir nada más
+    "ocupado": ["Un momento, estoy terminando algo.", "¡Ya voy! Estoy en otra cosa, dame un segundo.",
+                "Sigo en lo anterior, ya te atiendo."],
     "llamado": ["¿Sí? Dime.", "¡Aquí estoy! ¿Qué necesitas?", "Te escucho.", "¿En qué te ayudo?",
                 "¡Dime!", "¿Sí? Cuéntame."],
     # Pausa (cámara y micrófono apagados) y fin de la pausa
