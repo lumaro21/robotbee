@@ -737,8 +737,14 @@ function puntaje(v) {
   return (esMejorada(v) ? 0 : 1000) + (esFemenina(v) ? 0 : 100) + (i < 0 ? 50 : i);
 }
 
+// La voz elegida a mano vale mientras la voz por defecto del robot (robot.toml) sea la misma
+// de cuando la elegiste: si en el PC cambian la de por defecto, el iPhone la usa.
+const CLAVE_VOZ_BASE = 'robotbee_voz_base';
 function vozGuardada() {
-  try { return localStorage.getItem(CLAVE_VOZ) || ''; } catch (e) { return ''; }
+  try {
+    if ((localStorage.getItem(CLAVE_VOZ_BASE) || '') !== (CONFIG.voz_pc || '')) return '';
+    return localStorage.getItem(CLAVE_VOZ) || '';
+  } catch (e) { return ''; }
 }
 
 function elegirVoz() {
@@ -813,7 +819,10 @@ function probarVoz() {
 }
 
 $('#voces').addEventListener('change', (e) => {
-  try { localStorage.setItem(CLAVE_VOZ, e.target.value); } catch (err) { /* sin memoria */ }
+  try {
+    localStorage.setItem(CLAVE_VOZ, e.target.value);
+    localStorage.setItem(CLAVE_VOZ_BASE, CONFIG.voz_pc || '');
+  } catch (err) { /* sin memoria */ }
   elegirVoz();
   probarVoz();
 });
