@@ -106,3 +106,20 @@ def test_si_lo_llaman_mientras_piensa_contesta_ya():
     time.sleep(0.1)
     assert len(cerebro.pedidos) == 1  # el llamado no hizo fila
     a.detener()
+
+
+def test_el_arranque_del_robot_se_puede_importar():
+    """Un error de sintaxis en __main__ no se nota hasta reiniciar el robot: que lo pille esto."""
+    import importlib
+    importlib.import_module("robot.__main__")
+
+
+def test_entiende_su_nombre_mal_escrito_despues_de_hey():
+    a = Activacion("RobotBee", apodos=["Roberto", "Bee", "Gordo"])
+    a.excluir |= {"romero", "lu"}
+    for texto, pedido in [("Hey Rodby, baila.", "baila."), ("Hei, Rodney.", ""),
+                          ("¡Hey, Rosby!", ""), ("Hey Rocky, ¿qué hora es?", "¿qué hora es?")]:
+        assert a.revisar(texto, ahora=0) == pedido, texto
+    for texto in ("Rodney vino ayer", "Hola Rodrigo", "¡Hey, Rodríguez!",
+                  "Hola Romero, ¿cómo estás?", "Romero, ven", "Oye Rosa, ven", "Hey ropa"):
+        assert a.revisar(texto, ahora=0) is None, texto

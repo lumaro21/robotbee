@@ -17,7 +17,11 @@ PALABRAS_DE_PARADA = {"para", "parate", "detente", "alto", "stop", "frena", "qui
 # Cualquier otra palabra la descarta: "para ti" o "para siempre" (letras de canciones) no frenan.
 ACOMPANANTES = {"ya", "ahi", "ahora", "porfa", "por", "favor", "hey", "oye", "ey", "todo"}
 # Lo que se dice antes de llamarlo ("oye Bee"): con eso, un apodo corto sí cuenta
-LLAMADOS = {"hey", "oye", "ey", "ei", "hola", "ok", "okey", "oiga", "ay", "eh"}
+LLAMADOS = {"hey", "hei", "hi", "oye", "oe", "ey", "ei", "hola", "ok", "okey", "oiga", "ay", "eh"}
+# Nombres de personas que suenan parecido a los suyos ("Hola Romero" no es para el robot).
+# Se suman los de las caras que conoce (Activacion.excluir).
+NO_SON_EL = {"romero", "rodrigo", "rosa", "rocio", "rodolfo", "ronald", "rosario", "roger",
+             "rosalba", "rosita", "rodriguez", "robinson", "rober", "romario", "ronaldo"}
 CORTO = 3  # un nombre que suena así de corto ("bi") se confunde con otras palabras
 # Un apodo de hasta estas letras puede ser una palabra de todos los días ("gordo", "bi" como
 # "vi"): solo cuenta cuando claramente lo llaman (con pausa, solo o después de "oye")
@@ -48,6 +52,7 @@ class Activacion:
                 self.nombres.append((sonido, i > 0 and len(sonido) <= APODO_COMUN))
         self.ventana_s = ventana_s
         self._abierta_hasta = 0.0
+        self.excluir: set[str] = set(NO_SON_EL)  # palabras que nunca son su nombre
 
     def abrir(self, segundos: float | None = None, ahora: float | None = None) -> None:
         ahora = time.monotonic() if ahora is None else ahora
@@ -82,6 +87,8 @@ class Activacion:
         originales = texto.split()
         palabras = [normalizar(p) for p in originales]
         for inicio in range(min(4, len(palabras))):
+            if palabras[inicio] in self.excluir:
+                continue  # "Hola Romero": le hablan a una persona, no al robot
             mejor = None  # (parecido, cuántas palabras)
             for objetivo, estricto in self.nombres:
                 corto = len(objetivo) <= CORTO
@@ -97,9 +104,24 @@ class Activacion:
                         parecido = SequenceMatcher(None, candidato, objetivo).ratio()
                         if mejor is None or parecido > mejor[0]:
                             mejor = (parecido, largo)
+            if mejor is None and self._mal_escrito_tras_llamado(palabras, inicio):
+                mejor = (0.0, 1)
             if mejor is not None:
                 return " ".join(originales[inicio + mejor[1]:]).lstrip(" ,.;:").strip()
         return None
+
+    def _mal_escrito_tras_llamado(self, palabras: list[str], inicio: int) -> bool:
+        """Justo después de "hey/oye", Whisper suele escribir mal el nombre ("Hey Rodby",
+        "Hei Rodney", "Hey Rosby" por "Hey RobotBee"). Ahí se acepta una palabra que empiece
+        como alguno de sus nombres largos y se le parezca un poco."""
+        if inicio == 0 or not all(p in LLAMADOS for p in palabras[:inicio]):
+            return False
+        candidato = self._sonido(palabras[inicio])
+        if not 4 <= len(candidato) <= 8:
+            return False
+        return any(len(objetivo) > APODO_COMUN and candidato[:2] == objetivo[:2]
+                   and SequenceMatcher(None, candidato, objetivo).ratio() >= 0.45
+                   for objetivo, _ in self.nombres)
 
     @staticmethod
     def _llamado_corto(originales: list[str], palabras: list[str], inicio: int) -> bool:
