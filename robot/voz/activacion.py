@@ -88,7 +88,15 @@ class Activacion:
         ahora = time.monotonic() if ahora is None else ahora
         pedido = self._quitar_nombre(texto)
         if pedido is not None:
+            self.via = "nombre"
             return pedido
-        if forzado or ahora < self._abierta_hasta:
+        if forzado:
+            self.via = "forzado"  # tocó la cara, o lo interrumpió mientras hablaba
             return texto.strip()
+        if ahora < self._abierta_hasta:
+            self.via = "ventana"  # sin el nombre, en plena conversación
+            return texto.strip()
+        self.via = None
         return None
+
+    via: str | None = None  # cómo llegó el último pedido: "nombre", "forzado" o "ventana"

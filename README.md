@@ -67,7 +67,17 @@ La carpeta `datos/` guarda el certificado y el código de acceso: no la comparta
 2. Whisper lo convierte en texto en el PC (gratis; el audio no sale de la casa).
 3. Si la frase empieza con el nombre del robot ("Oye Robot, ..."), si tocaste su cara,
    o si están en plena conversación, Claude piensa la respuesta y usa sus herramientas.
-4. La respuesta sale por el parlante del iPhone. Mientras habla, el micrófono se apaga.
+4. La respuesta sale por el parlante del iPhone **frase por frase**, apenas Claude la va
+   escribiendo (la primera suele sonar en poco más de un segundo).
+5. **Puedes interrumpirlo:** si le hablas mientras habla, se calla y te escucha, sin que
+   tengas que decir su nombre (`interrumpir` en `[celular]`; ojo, con el micrófono
+   encendido el iPhone puede sonar un poco más bajito).
+
+**Ruido y conversaciones de fondo.** No le hace caso a un audio casi sin voz, ni al
+"Gracias" que Whisper a veces inventa en el ruido. En plena conversación (sin decir su
+nombre), solo atiende una voz casi tan fuerte como la de quien lo llamó (`margen_fondo_db`,
+10 dB por defecto, en `[voz]`); y si igual parece una charla entre otras personas o la
+tele, Claude lo nota y no contesta.
 
 Decir "¡para!" o "¡alto!" detiene los motores al instante, sin pasar por Claude.
 

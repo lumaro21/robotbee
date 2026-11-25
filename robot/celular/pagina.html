@@ -592,7 +592,12 @@ const VAD = { minimo: 0.012, factor: 3, framesInicio: 2, silencioMs: 1000, maxMs
 // activa: el micrófono está encendido ahora. quiere: debe estarlo (se apaga un momento al hablar).
 const voz = { ctx: null, nodo: null, fuente: null, pista: null, activa: false, quiere: false,
               hablando: false, ultimoDicho: CONFIG.ultima_frase || 0, forzarHasta: 0,
-              hablado: CONFIG.ultima_frase || 0 };
+              hablado: CONFIG.ultima_frase || 0,
+              // Interrumpir: mientras habla el micrófono sigue oyendo; si alguien le habla encima
+              // (más fuerte que su propio eco, un ratico), se calla y graba lo que le dicen.
+              eco: 0, cortado: false, descartarHasta: 0, cortarAudio: null };
+const INTERRUMPIR = { factor: 2.5, minimo: 0.03, frames: 5 };
+let encima = 0;  // fotogramas seguidos de alguien hablando encima
 let ruido = 0.006, enVoz = false, framesVoz = 0, inicioVoz = 0, silencioDesde = 0;
 let fraseForzada = false;
 let previos = [], grabacion = [];
@@ -635,7 +640,8 @@ function apagarMicrofono() {
 }
 
 function procesarAudio(entrada) {
-  if (!voz.activa || voz.hablando) return;
+  if (!voz.activa) return;
+  if (voz.hablando) { vigilarInterrupcion(new Float32Array(entrada)); return; }
   const muestras = new Float32Array(entrada);  // el navegador reutiliza su búfer
   let suma = 0;
   for (let i = 0; i < muestras.length; i++) suma += muestras[i] * muestras[i];
@@ -668,6 +674,44 @@ function procesarAudio(entrada) {
   if ((silencioDesde && ahora - silencioDesde > VAD.silencioMs) || ahora - inicioVoz > VAD.maxMs) {
     terminarFrase();
   }
+}
+
+// Mientras el robot habla: ¿alguien le habla encima? (más fuerte que su eco y un ratico)
+function vigilarInterrupcion(muestras) {
+  if (voz.cortado) return;
+  previos.push(muestras);  // por si lo interrumpen: así no se corta la primera sílaba
+  if (previos.length > VAD.previos) previos.shift();
+  let suma = 0;
+  for (let i = 0; i < muestras.length; i++) suma += muestras[i] * muestras[i];
+  const nivel = Math.sqrt(suma / muestras.length);
+  const umbral = Math.max(INTERRUMPIR.minimo, VAD.minimo * 2.5, voz.eco * INTERRUMPIR.factor);
+  if (nivel > umbral) {
+    encima++;
+  } else {
+    encima = 0;
+    voz.eco = voz.eco * 0.9 + nivel * 0.1;  // aprende cuánto se oye a sí mismo
+  }
+  if (encima >= INTERRUMPIR.frames) interrumpir();
+}
+
+function interrumpir() {
+  encima = 0;
+  voz.cortado = true;
+  voz.descartarHasta = Math.max(voz.descartarHasta, voz.ultimoDicho);  // lo que faltaba, no
+  try { speechSynthesis.cancel(); } catch (e) { /* sin voz del iPhone */ }
+  if (voz.cortarAudio) voz.cortarAudio();
+  fetch('/interrumpido?t=' + encodeURIComponent(token), { method: 'POST', body: '' })
+    .catch(() => {});
+  // Lo que viene es para él (no hace falta decir su nombre): se graba desde ya
+  quitarSubtitulo();
+  voz.hablando = false;
+  enVoz = true;
+  inicioVoz = performance.now();
+  silencioDesde = 0;
+  fraseForzada = true;
+  grabacion = previos;
+  previos = [];
+  pintarActividad();
 }
 
 function terminarFrase() {
@@ -900,6 +944,7 @@ function reproducir(blob) {
     limite = setTimeout(() => terminar(), 60000);  // por si iOS no avisa al terminar
     altavoz.onended = () => terminar();
     altavoz.onerror = () => terminar(new Error('no pude reproducir el audio'));
+    voz.cortarAudio = () => { voz.cortarAudio = null; altavoz.pause(); terminar(); };
     altavoz.src = url;
     altavoz.play().catch((e) => terminar(e));
   });
@@ -907,8 +952,12 @@ function reproducir(blob) {
 
 async function hablar(texto) {
   voz.hablando = true;
-  // Apagar el micrófono mientras habla: no se oye a sí mismo y el parlante suena más fuerte.
-  if (voz.activa) apagarMicrofono();
+  voz.cortado = false;
+  encima = 0;
+  voz.eco = ruido;
+  // Sin interrumpir: apagar el micrófono mientras habla (no se oye a sí mismo y el parlante
+  // suena más fuerte). Con interrumpir: sigue oyendo, para callarse si le hablan encima.
+  if (voz.activa && !CONFIG.interrumpir) apagarMicrofono();
   pintarActividad();
   const frases = (texto.match(/[^.!?]+[.!?]*/g) || [texto]).map((f) => f.trim()).filter(Boolean);
   const conPC = vozPC;
@@ -918,6 +967,7 @@ async function hablar(texto) {
   };
   preparar(0);
   for (let i = 0; i < frases.length; i++) {
+    if (voz.cortado) break;  // lo interrumpieron: no sigue
     preparar(i + 1);  // la siguiente frase se prepara mientras dice esta
     mostrarSubtitulo(frases[i], 'robot', 0);
     let dicha = false;
@@ -927,7 +977,12 @@ async function hablar(texto) {
         try { await reproducir(audio); dicha = true; } catch (e) { /* habla la voz del iPhone */ }
       }
     }
-    if (!dicha) await decirFrase(frases[i]);
+    if (!dicha && !voz.cortado) await decirFrase(frases[i]);
+  }
+  voz.cortarAudio = null;
+  if (voz.cortado) {  // ya está grabando lo que le dicen
+    voz.cortado = false;
+    return;
   }
   quitarSubtitulo();
   await dormir(300);
@@ -942,7 +997,8 @@ async function hablar(texto) {
 // id: número de la frase que mandó el PC. Al terminar de decirla se le avisa enseguida
 // (así la foto sale justo cuando dice "¡Whiskey!").
 function encolarHabla(texto, id) {
-  colaHabla = colaHabla.then(() => hablar(texto)).then(() => {
+  // Lo que ya estaba en la cola cuando lo interrumpieron no se dice
+  colaHabla = colaHabla.then(() => (id && id <= voz.descartarHasta ? null : hablar(texto))).then(() => {
     if (id && id > voz.hablado) {
       voz.hablado = id;
       if (despertarBucle) despertarBucle();

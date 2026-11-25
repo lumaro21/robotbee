@@ -62,6 +62,8 @@ voz_iphone = ""
 # Voz natural generada en el PC, por defecto: "daniela" (Argentina) o "claude" (México).
 # Vacío = la voz del iPhone. En el engranaje de la página se cambia cuando quieras.
 voz_pc = "daniela"
+# Si le hablas mientras habla, se calla y te escucha (el iPhone puede sonar un poco más bajito)
+interrumpir = true
 
 [voz]
 # Whisper convierte tu voz en texto en este PC. "base" es más rápido, "small" entiende mejor.
@@ -78,6 +80,10 @@ esfuerzo = "low"
 ventana_conversacion_s = 30
 # Si nadie le habla en estos minutos, olvida la conversación y empieza de nuevo
 olvidar_tras_min = 10
+# Conversaciones de fondo: sin decir su nombre, solo atiende una voz que no sea más de
+# tantos dB más bajita que la de quien lo llamó (0 = no filtrar por volumen)
+margen_fondo_db = 10
+nivel_minimo_db = -36
 
 [musica]
 # Dónde se abre YouTube para la música: "chrome" o "edge"

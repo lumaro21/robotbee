@@ -83,6 +83,7 @@ class Celular:
         self.vigilando = False
         self.voces_pc = None  # robot.voz.voz_natural.VocesPC: voces naturales generadas en el PC
         self.al_ajustar = None  # función(dict): ajustes del engranaje (ElevenLabs: cambiar sola)
+        self.al_interrumpir = None  # función(): le hablaron mientras hablaba: se calla
         # La última frase que el iPhone terminó de decir (para sincronizar, p. ej. la foto
         # con el "¡Whiskey!"), el destello de la cámara y el aviso de que se conectó.
         self._hablado = 0
@@ -263,6 +264,7 @@ class Celular:
                  "voz_iphone": self.cfg.voz_iphone, "vigilando": self.vigilando,
                  "voces_pc": self.voces_pc.disponibles() if self.voces_pc else [],
                  "voz_pc": self.cfg.voz_pc, "destello": self._destello,
+                 "interrumpir": bool(getattr(self.cfg, "interrumpir", True)),
                  "elevenlabs": (self.voces_pc.estado()
                                 if self.voces_pc is not None and hasattr(self.voces_pc, "estado")
                                 else None)}
@@ -414,6 +416,15 @@ class _Manejador(BaseHTTPRequestHandler):
             except ErrorVoz as e:
                 return self._texto(400, str(e))
             return self._responder(200, audio, "audio/wav")
+        if ruta == "/interrumpido":  # le hablaron mientras hablaba: se calla y escucha
+            if not self._token_ok():
+                return self._texto(403, "Código de acceso inválido.")
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            with self.celular._candado_frases:  # lo que faltaba por decir ya no se dice
+                self.celular._frases = []
+            if self.celular.al_interrumpir is not None:
+                self.celular.al_interrumpir()
+            return self._json(200, {"ok": True})
         if ruta == "/ajustes":  # ajustes del engranaje (por ahora: ElevenLabs cambia sola o no)
             if not self._token_ok():
                 return self._texto(403, "Código de acceso inválido.")

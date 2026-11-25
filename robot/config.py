@@ -46,6 +46,9 @@ class ConfigCelular:
     # Voz natural generada en el PC (Piper): "daniela" o "claude". Vacío = la voz del iPhone.
     # En el iPhone se puede cambiar en cualquier momento desde el engranaje.
     voz_pc: str = "daniela"
+    # Interrumpirlo: si le hablas mientras habla, se calla y te escucha. Ojo: con el
+    # micrófono encendido el iPhone puede sonar un poco más bajito.
+    interrumpir: bool = True
 
 
 @dataclass
@@ -61,6 +64,10 @@ class ConfigVoz:
     ventana_conversacion_s: float = 30.0
     # Si nadie habla en este tiempo, empieza una conversación nueva
     olvidar_tras_min: float = 10.0
+    # Conversaciones de fondo: sin el nombre, solo le hace caso a una voz casi tan fuerte como
+    # la de quien lo llamó (no más de tantos dB más bajita). 0 = no filtrar por volumen.
+    margen_fondo_db: float = 10.0
+    nivel_minimo_db: float = -36.0  # sin el nombre, una voz más bajita que esto es de fondo
 
 
 @dataclass
