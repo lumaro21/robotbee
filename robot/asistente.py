@@ -289,7 +289,7 @@ class Asistente:
 
     def _parar(self) -> None:
         self.registro("¡Orden de parar!")
-        if self.juegos is not None and self.juegos.detener():
+        if self.juegos is not None and self.juegos.detener(pantalla=False):
             self.registro("Se acabó el juego.")
         if self.explorador is not None and self.explorador.detener():
             self.registro("Dejo de explorar.")

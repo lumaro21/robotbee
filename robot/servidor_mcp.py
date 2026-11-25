@@ -169,11 +169,15 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
 
     if juegos is not None:
         @servidor.tool()
-        async def jugar(juego: Literal["escondidas", "estatuas", "simon", "baile", "terminar"]) -> str:
+        async def jugar(juego: Literal["escondidas", "estatuas", "simon", "baile", "triqui",
+                                       "ahorcado", "ppt", "memoria", "abeja",
+                                       "terminar"]) -> str:
             """Juegos con el cuerpo, que maneja el PC sin gastar créditos: escondidas (cuenta
             hasta 20 y busca a alguien con la cámara), estatuas (música; cuando para, mira si
             alguien se mueve), simon (Simón dice: obedece órdenes solo si empiezan con «Simón
-            dice»), baile. "terminar" acaba el que haya. Devuelve lo que el robot ya está diciendo
+            dice»), baile. En la pantalla del iPhone, que se juegan tocando: triqui, ahorcado,
+            ppt (piedra, papel o tijera), memoria y abeja (atraparla con el dedo).
+            "terminar" acaba el que haya. Devuelve lo que el robot ya está diciendo
             al empezar: no lo repitas. Los juegos de palabras (adivinanzas, trivia...) los
             juegas tú en la conversación, sin esta herramienta."""
             if juego == "terminar":

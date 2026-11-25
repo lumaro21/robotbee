@@ -109,16 +109,22 @@ _VEL_FIJAR = re.compile(
 ORDENES_DE_MOVERSE = ("explorar", "volver", "ir", "buscar", "seguir")
 # Juegos (robot.juegos). Los de palabras (adivinanzas, trivia...) los juega Claude.
 _JUGAR = re.compile(r"^(?:juguemos|jugamos|vamos a jugar|quiero jugar|juega|juegas|podemos jugar|"
-                    r"(?:quieres|te gustaria) jugar)\s+(?:a\s+)?(?:las?\s+|el\s+|los\s+)?"
+                    r"(?:quieres|te gustaria) jugar)\s+(?:al\s+|a\s+)?(?:las?\s+|el\s+|los\s+)?"
                     r"(?P<juego>escondidas|escondite|esconderse|estatuas|estatua|congelados|"
-                    r"congelado|simon dice|simon|baile)$")
+                    r"congelado|simon dice|simon|baile|triqui|tres en raya|tres en linea|"
+                    r"tic tac toe|gato|ahorcado|ahorcados|piedra papel (?:o |y )?tijeras?|"
+                    r"memoria|parejas|atrapa la abeja|la abeja|abeja)$")
 _BAILAR = re.compile(r"^(?:baila|bailate algo|ponte a bailar|a bailar|haz un baile|bailemos)$")
 _DEJAR_JUGAR = re.compile(r"^(?:ya no juguemos|ya no quiero jugar|no juguemos mas|se acabo el juego|"
                           r"termina el juego|terminemos el juego|deja de jugar|fin del juego|"
                           r"ya no mas juego)$")
 JUEGO_DE = {"escondidas": "escondidas", "escondite": "escondidas", "esconderse": "escondidas",
             "estatuas": "estatuas", "estatua": "estatuas", "congelados": "estatuas",
-            "congelado": "estatuas", "simon dice": "simon", "simon": "simon", "baile": "baile"}
+            "congelado": "estatuas", "simon dice": "simon", "simon": "simon", "baile": "baile",
+            "triqui": "triqui", "tres en raya": "triqui", "tres en linea": "triqui",
+            "tic tac toe": "triqui", "gato": "triqui", "ahorcado": "ahorcado",
+            "ahorcados": "ahorcado", "memoria": "memoria", "parejas": "memoria",
+            "atrapa la abeja": "abeja", "la abeja": "abeja", "abeja": "abeja"}
 
 
 def extraer_velocidad(t: str) -> tuple[str, int | None]:
@@ -167,7 +173,8 @@ def interpretar(texto: str) -> tuple[str, object] | None:
         return "dejar_explorar", None
     m = _JUGAR.match(t)
     if m:
-        return "jugar", JUEGO_DE[m.group("juego")]
+        juego = m.group("juego")
+        return "jugar", "ppt" if juego.startswith("piedra") else JUEGO_DE[juego]
     if _BAILAR.match(t):
         return "jugar", "baile"
     if _DEJAR_JUGAR.match(t):
