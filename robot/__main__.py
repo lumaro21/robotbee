@@ -19,6 +19,7 @@ from robot.celular import Celular
 from robot.celular.qr import guardar_qr
 from robot.cerebro import ARCHIVO_CLAVE, Cerebro, CerebroEco, crear_cliente
 from robot.config import cargar_config
+from robot.voz.activacion import normalizar as normalizar_nombre
 from robot.conversacion import Conversacion
 from robot.cuerpo import crear_cuerpo
 from robot.gasto import Gasto
@@ -236,8 +237,8 @@ def main(argv=None) -> int:
     else:
         gasto = Gasto(limite_usd=cfg.gasto.limite_diario_usd, aviso_pct=cfg.gasto.avisar_al_pct)
         cerebro = Cerebro(servidor, cfg.nombre, cfg.voz.modelo_claude, cfg.voz.esfuerzo,
-                          apodos=cfg.apodos,
                           cfg.voz.olvidar_tras_min * 60, cliente=cliente, registro=registro,
+                          apodos=cfg.apodos,
                           conversacion=conversacion,
                           correo_dueno=google.correo if google else "", gasto=gasto,
                           memoria=memoria,
@@ -273,6 +274,9 @@ def main(argv=None) -> int:
     celular.al_sonido = al_sonido
     asistente = Asistente(cfg, cuerpo, celular, transcriptor, cerebro, registro, musica,
                           recordatorios, explorador, juegos, compras, vida)
+    if caras is not None:  # "Hola Romero" es para Romero, no para el robot
+        asistente.activacion.excluir |= {normalizar_nombre(n) for c in caras.conocidas()
+                                         for n in c.split()}
     asistente.iniciar()
     vida.iniciar()
     if hasattr(cerebro, "quien_esta"):
