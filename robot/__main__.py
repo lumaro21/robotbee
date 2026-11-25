@@ -88,7 +88,7 @@ def main(argv=None) -> int:
             voces_extra=[{"id": cfg.elevenlabs.voz_id, "nombre": cfg.elevenlabs.nombre_voz}])
         if clave_eleven:
             voces = voces_pc.cargar_voces()
-            registro(f"ElevenLabs: {len(voces)} voces en tu cuenta"
+            registro(f"ElevenLabs: {len(voces)} voz" + ("" if len(voces) == 1 else "es")
                      + (f" ({', '.join(v['nombre'] for v in voces[:6])}"
                         + ("…" if len(voces) > 6 else "") + ")" if voces else "")
                      + ". Elígela en el engranaje del iPhone.")
