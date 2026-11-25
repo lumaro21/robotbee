@@ -5,6 +5,9 @@
 - Simón dice: tú le das órdenes; sin "Simón dice" antes, no obedece (y se burla).
 - Baile: se mueve, pita y cambia de cara.
 
+Y en la pantalla del iPhone (se juegan tocando; el robot comenta y celebra con el cuerpo):
+triqui, ahorcado, piedra-papel-tijera, memoria y atrapa la abeja.
+
 "¡Para!" o "ya no juguemos" terminan cualquier juego. Los juegos de palabras (adivinanzas,
 20 preguntas, trivia...) los lleva Claude en la conversación.
 """
@@ -42,6 +45,23 @@ _ORDENES = [
 ]
 EMOCION = {"feliz": "feliz", "triste": "triste", "enojado": "enojado", "sorprendido": "sorprendido",
            "confundido": "confundido", "dormido": "dormido", "enamorado": "amor"}
+# Juegos de la pantalla del iPhone (los dibuja robot/celular/pagina.html)
+PANTALLA = ("triqui", "ahorcado", "ppt", "memoria", "abeja")
+INTRO_PANTALLA = {
+    "triqui": "¡Juguemos triqui! Tú eres la X y empiezas.",
+    "ahorcado": "¡Juguemos ahorcado! Toca las letras para adivinar mi palabra.",
+    "ppt": "¡Piedra, papel o tijera! Gana el primero que llegue a tres.",
+    "memoria": "¡Juguemos memoria! Encuentra todas las parejas.",
+    "abeja": "¡Atrapa la abeja! Tócala todas las veces que puedas en veinte segundos.",
+}
+# Al terminar, según cómo le fue a la persona: (frases, emoción del robot, ¿el robot celebra?)
+FIN_PANTALLA = {
+    "gane": (("¡Me ganaste! ¡Eres muy bueno!", "¡No puede ser, ganaste tú!",
+              "¡Bien jugado! La próxima no te dejo."), "sorprendido", False),
+    "perdi": (("¡Gané yo! ¿La revancha?", "¡Ja! Esta vez gané. ¿Otra?",
+               "¡Te gané! Pero estuvo reñido."), "feliz", True),
+    "empate": (("¡Empate! Estamos parejos.", "Nadie ganó. ¿Otra?"), "pensando", False),
+}
 BURLAS = ("¡Ja! No dijiste «Simón dice». ¡Casi me engañas!",
           "¡Uy no! Sin «Simón dice» no me muevo.",
           "¡Te pillé! Faltó el «Simón dice».")
@@ -82,12 +102,23 @@ class Juegos:
         self.juego: str | None = None  # el que está en curso
         self.simon_hasta = 0.0
         self.resultado = ""
+        self._abierto_por_voz: tuple[str, float] | None = None  # (juego, cuándo)
+        if celular is not None and hasattr(celular, "abrir_juego"):
+            celular.al_juego = self.en_pantalla
 
     # --- Encender y apagar ----------------------------------------------------------
 
     @property
     def activo(self) -> bool:
+        return self._en_curso or self.en_la_pantalla is not None
+
+    @property
+    def _en_curso(self) -> bool:
         return (self._hilo is not None and self._hilo.is_alive()) or self.simon_activo
+
+    @property
+    def en_la_pantalla(self) -> str | None:
+        return getattr(self.celular, "juego_en_pantalla", None)
 
     @property
     def simon_activo(self) -> bool:
@@ -97,6 +128,13 @@ class Juegos:
         """Empieza un juego. Devuelve lo que dice al empezar."""
         juego = normalizar(juego)
         self.detener()
+        if juego in PANTALLA:
+            if self.celular is None or not hasattr(self.celular, "abrir_juego"):
+                raise ErrorRobot("Los juegos de pantalla necesitan los ojos del iPhone conectados.")
+            self.celular.abrir_juego(juego)
+            self._abierto_por_voz = (juego, self._reloj())
+            self.registro(f"Juego en la pantalla: {juego}.")
+            return INTRO_PANTALLA[juego]
         if juego in ("simon", "simon dice"):
             self.juego = "simon"
             self.simon_hasta = self._reloj() + SIMON_MINUTOS * 60
@@ -106,8 +144,9 @@ class Juegos:
         tareas = {"escondidas": self._escondidas, "estatuas": self._estatuas,
                   "baile": self._baile, "bailar": self._baile}
         if juego not in tareas:
-            raise ErrorRobot("Sé jugar escondidas, estatuas, Simón dice y bailar. Y de palabras: "
-                             "adivinanzas, veinte preguntas, trivia o trabalenguas.")
+            raise ErrorRobot("Sé jugar escondidas, estatuas, Simón dice y bailar; en mi pantalla, "
+                             "triqui, ahorcado, piedra papel o tijera, memoria y atrapa la abeja. "
+                             "Y de palabras: adivinanzas, veinte preguntas, trivia o trabalenguas.")
         if juego == "escondidas" and getattr(self.buscador, "caras", None) is None:
             raise ErrorRobot("Para las escondidas necesito la cámara del iPhone y reconocer caras.")
         if juego == "estatuas" and (self.celular is None or self.crear_detector is None):
@@ -124,9 +163,12 @@ class Juegos:
                             "cuando pare, ¡quietos como estatuas!",
                 "baile": "¡A bailar!"}[self.juego]
 
-    def detener(self) -> bool:
-        """Termina el juego que haya. True si había uno."""
-        habia = self.activo
+    def detener(self, pantalla: bool = True) -> bool:
+        """Termina el juego que haya (pantalla=False deja abierto el de la pantalla: «¡para!» es
+        para los motores). True si había uno."""
+        habia = self.activo if pantalla else self._en_curso
+        if pantalla and self.en_la_pantalla is not None:
+            self.celular.abrir_juego(None)
         self.simon_hasta = 0.0
         self._parar.set()
         if self.buscador is not None and self.juego == "escondidas":
@@ -214,6 +256,67 @@ class Juegos:
             c.pitar(self.azar.choice(notas), 120)
             c.avanzar(5, 50)
             c.avanzar(-5, 50)
+
+    # --- Juegos de la pantalla ------------------------------------------------------------
+
+    def en_pantalla(self, datos: dict) -> None:
+        """La página cuenta cómo va un juego: el robot lo comenta y celebra con el cuerpo."""
+        juego, evento = datos.get("juego"), datos.get("evento")
+        if juego not in PANTALLA:
+            return
+        if evento == "empezar":
+            por_voz = self._abierto_por_voz
+            reciente = (por_voz is not None and por_voz[0] == juego
+                        and self._reloj() - por_voz[1] < 15)  # ya lo presentó al abrirlo
+            frase = "" if reciente else INTRO_PANTALLA[juego]
+            pista = datos.get("pista")
+            if juego == "ahorcado" and isinstance(pista, str) and pista:
+                frase = (frase + " " if frase else "") + f"Pista: {pista[:60]}."
+            if frase:
+                self.decir(frase)
+            self._adorno("verde", "feliz")
+        elif evento == "fin":
+            resultado = datos.get("resultado")
+            frase = self._frase_fin(juego, resultado, datos)
+            if frase:
+                self.decir(frase)
+            if resultado in FIN_PANTALLA:
+                _, emocion, robot_gana = FIN_PANTALLA[resultado]
+                self._adorno("verde" if robot_gana else "naranja", emocion)
+                if resultado != "empate":
+                    self._fanfarria(robot_gana)
+        elif evento == "cerrar":
+            self._adorno("apagada", "neutral")
+        self.registro(f"Pantalla: {juego} {evento} {datos.get('resultado') or ''}".rstrip())
+
+    def _frase_fin(self, juego: str, resultado, datos: dict) -> str:
+        detalle = datos.get("detalle")
+        if juego == "ahorcado" and isinstance(detalle, str):
+            palabra = detalle[:30].lower()
+            return (f"¡Adivinaste! Era {palabra}." if resultado == "gane"
+                    else f"¡Uy! Era {palabra}. ¿Otra palabra?")
+        if juego == "memoria" and isinstance(datos.get("intentos"), int):
+            n = datos["intentos"]
+            return f"¡Encontraste todas las parejas en {n} intentos!" + (
+                " ¡Qué memoria!" if n <= 12 else "")
+        if juego == "abeja" and isinstance(datos.get("puntos"), int):
+            n = datos["puntos"]
+            record = " ¡Es tu nuevo récord!" if datos.get("record") else ""
+            return f"¡Atrapaste la abeja {n} {'vez' if n == 1 else 'veces'}!{record}"
+        if resultado in FIN_PANTALLA:
+            return self.azar.choice(FIN_PANTALLA[resultado][0])
+        return ""
+
+    def _fanfarria(self, robot_gana: bool) -> None:
+        notas = (523, 659, 784, 1047) if robot_gana else (784, 659, 523, 659, 784)
+        threading.Thread(target=self._tocar, args=(notas,), name="fanfarria", daemon=True).start()
+
+    def _tocar(self, notas) -> None:
+        for nota in notas:
+            try:
+                self.cuerpo.pitar(nota, 130)
+            except Exception:
+                return
 
     # --- Simón dice ------------------------------------------------------------------------
 

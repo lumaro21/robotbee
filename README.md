@@ -310,6 +310,23 @@ un cuento". Claude también puede empezar los del cuerpo con la herramienta `jug
 Para las escondidas y las estatuas hace falta la cámara del iPhone; las escondidas, además,
 los modelos de caras. La cámara va cerca del piso: en las estatuas ponlo donde vea a todos.
 
+### Juegos en la pantalla de los ojos
+
+El botón del control (arriba, junto al engranaje) abre el menú; también por voz:
+"juguemos triqui", "…ahorcado", "…piedra, papel o tijera", "…memoria", "…atrapa la abeja".
+Se juegan tocando el iPhone, y el robot comenta, pone caras y pita al terminar.
+
+| Juego | Cómo es |
+|---|---|
+| Triqui | Tú eres la X. El robot juega bien pero a veces se equivoca; se turnan para empezar y lleva el marcador |
+| Ahorcado | Palabras de animales, frutas, la casa y transportes; el robot dice la pista. 6 vidas |
+| Piedra, papel o tijera | Al mejor de 5 (el primero en llegar a 3). A veces el robot juega contra tu mano favorita |
+| Memoria | 8 parejas de dibujos; cuenta los intentos |
+| Atrapa la abeja | 20 segundos tocando una abeja que va cada vez más rápido; guarda tu récord |
+
+"Salir" vuelve a la cara; "ya no juguemos" también la cierra (el "¡para!" no: ese es para
+los motores). La página le cuenta al PC cómo va cada juego por `POST /juego`.
+
 ## Configuración y datos privados
 
 - Copia `robot.ejemplo.toml` como `robot.toml` y ajústalo (IP del EV3, tu WhatsApp para el

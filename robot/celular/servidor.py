@@ -84,6 +84,11 @@ class Celular:
         self.voces_pc = None  # robot.voz.voz_natural.VocesPC: voces naturales generadas en el PC
         self.al_ajustar = None  # función(dict): ajustes del engranaje (ElevenLabs: cambiar sola)
         self.al_interrumpir = None  # función(): le hablaron mientras hablaba: se calla
+        # Juegos en la pantalla (triqui, ahorcado...): el PC pide abrir uno, la página avisa
+        # cómo va (al_juego(dict)) y en cuál está.
+        self._pantalla = {"id": 0, "juego": None}
+        self.juego_en_pantalla: str | None = None
+        self.al_juego = None
         # La última frase que el iPhone terminó de decir (para sincronizar, p. ej. la foto
         # con el "¡Whiskey!"), el destello de la cámara y el aviso de que se conectó.
         self._hablado = 0
@@ -156,6 +161,21 @@ class Celular:
         """Espera a que el iPhone termine de decir esa frase. False si no avisó a tiempo."""
         with self._cambio:
             return self._cambio.wait_for(lambda: self._hablado >= id_frase, timeout_s)
+
+    def abrir_juego(self, juego: str | None) -> None:
+        """La página abre ese juego en la pantalla (None: lo cierra y vuelve a la cara)."""
+        self._pantalla = {"id": self._pantalla["id"] + 1, "juego": juego}
+        self.juego_en_pantalla = juego
+
+    def _evento_juego(self, datos: dict) -> None:
+        juego = datos.get("juego")
+        evento = datos.get("evento")
+        if evento == "cerrar":
+            self.juego_en_pantalla = None
+        elif isinstance(juego, str):
+            self.juego_en_pantalla = juego
+        if self.al_juego is not None:
+            self.al_juego(datos)
 
     def destello(self) -> None:
         """La pantalla hace un destello blanco, como el flash de una cámara."""
@@ -264,6 +284,7 @@ class Celular:
                  "voz_iphone": self.cfg.voz_iphone, "vigilando": self.vigilando,
                  "voces_pc": self.voces_pc.disponibles() if self.voces_pc else [],
                  "voz_pc": self.cfg.voz_pc, "destello": self._destello,
+                 "pantalla": self._pantalla,
                  "interrumpir": bool(getattr(self.cfg, "interrumpir", True)),
                  "elevenlabs": (self.voces_pc.estado()
                                 if self.voces_pc is not None and hasattr(self.voces_pc, "estado")
@@ -424,6 +445,20 @@ class _Manejador(BaseHTTPRequestHandler):
                 self.celular._frases = []
             if self.celular.al_interrumpir is not None:
                 self.celular.al_interrumpir()
+            return self._json(200, {"ok": True})
+        if ruta == "/juego":  # cómo va un juego de la pantalla: {"juego", "evento", ...}
+            if not self._token_ok():
+                return self._texto(403, "Código de acceso inválido.")
+            largo = int(self.headers.get("Content-Length") or 0)
+            if not 0 < largo <= 2000:
+                return self._texto(413, "Evento vacío o demasiado grande.")
+            try:
+                datos = json.loads(self.rfile.read(largo).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return self._texto(400, "Eso no es JSON.")
+            if not isinstance(datos, dict):
+                return self._texto(400, "Se esperaba un objeto.")
+            self.celular._evento_juego(datos)
             return self._json(200, {"ok": True})
         if ruta == "/ajustes":  # ajustes del engranaje (por ahora: ElevenLabs cambia sola o no)
             if not self._token_ok():

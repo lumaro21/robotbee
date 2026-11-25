@@ -205,3 +205,104 @@ def test_herramienta_jugar():
             assert r.content[0].text == "Juego terminado."
 
     anyio.run(probar)
+
+
+# --- Juegos en la pantalla del iPhone ----------------------------------------------------------
+
+class CelularConPantalla:
+    def __init__(self):
+        self.dichas, self.juego_en_pantalla, self.abiertos, self.al_juego = [], None, [], None
+
+    def decir(self, texto):
+        self.dichas.append(texto)
+        return len(self.dichas)
+
+    def abrir_juego(self, juego):
+        self.abiertos.append(juego)
+        self.juego_en_pantalla = juego
+
+
+def test_abre_triqui_por_voz_y_no_repite_la_presentacion():
+    cuerpo, celular, reloj = CuerpoSimulado(), CelularConPantalla(), Reloj()
+    j = juegos(cuerpo, decir=celular.decir, celular=celular, reloj=reloj)
+    comandos = ComandosLocales(juegos=j)
+    assert comandos.atender("juguemos triqui") == "¡Juguemos triqui! Tú eres la X y empiezas."
+    assert celular.abiertos == ["triqui"] and j.activo
+    celular.al_juego({"juego": "triqui", "evento": "empezar"})  # la página avisa que abrió
+    assert celular.dichas == []  # la presentación ya la dijo el comando
+    reloj.t += 60
+    celular.al_juego({"juego": "triqui", "evento": "empezar"})  # "otra vez", tocando
+    assert celular.dichas == ["¡Juguemos triqui! Tú eres la X y empiezas."]
+
+
+def test_el_robot_celebra_y_comenta_el_final():
+    cuerpo, celular = CuerpoSimulado(), CelularConPantalla()
+    j = juegos(cuerpo, decir=celular.decir, celular=celular)
+    celular.al_juego({"juego": "triqui", "evento": "fin", "resultado": "perdi"})
+    assert cuerpo.emocion == "feliz" and "gané" in celular.dichas[-1].lower()
+    celular.al_juego({"juego": "ahorcado", "evento": "fin", "resultado": "gane",
+                      "detalle": "JIRAFA"})
+    assert celular.dichas[-1] == "¡Adivinaste! Era jirafa."
+    assert cuerpo.emocion == "sorprendido"
+    celular.al_juego({"juego": "abeja", "evento": "fin", "resultado": "gane", "puntos": 1})
+    assert celular.dichas[-1] == "¡Atrapaste la abeja 1 vez!"
+    celular.al_juego({"juego": "memoria", "evento": "fin", "resultado": "gane", "intentos": 10})
+    assert celular.dichas[-1] == "¡Encontraste todas las parejas en 10 intentos! ¡Qué memoria!"
+    celular.al_juego({"juego": "otro", "evento": "fin", "resultado": "gane"})  # no es suyo
+    assert len(celular.dichas) == 4
+
+
+def test_ya_no_juguemos_cierra_la_pantalla_pero_para_no():
+    celular = CelularConPantalla()
+    j = juegos(celular=celular)
+    j.jugar("ahorcado")
+    assert j.detener(pantalla=False) is False  # «¡para!»: es para los motores
+    assert celular.juego_en_pantalla == "ahorcado"
+    assert ComandosLocales(juegos=j).atender("se acabó el juego").startswith("Listo")
+    assert celular.juego_en_pantalla is None and celular.abiertos[-1] is None
+
+
+def test_frases_para_los_juegos_de_pantalla():
+    assert interpretar("juguemos triqui") == ("jugar", "triqui")
+    assert interpretar("Juguemos tres en raya") == ("jugar", "triqui")
+    assert interpretar("vamos a jugar al ahorcado") == ("jugar", "ahorcado")
+    assert interpretar("juguemos piedra, papel o tijera") == ("jugar", "ppt")
+    assert interpretar("juguemos memoria") == ("jugar", "memoria")
+    assert interpretar("juguemos a atrapa la abeja") == ("jugar", "abeja")
+
+
+def test_la_pagina_abre_juegos_y_cuenta_como_van():
+    import json
+    import urllib.request
+
+    from robot.celular.servidor import Celular as CelularDeVerdad
+    from robot.config import ConfigCelular
+    c = CelularDeVerdad(ConfigCelular(), nombre="Robot", https=False, host="127.0.0.1")
+    eventos = []
+    c.al_juego = eventos.append
+    url = c.iniciar()
+    token = url.split("t=")[1]
+    puerto = url.split(":")[2].split("/")[0]
+    try:
+        c.abrir_juego("triqui")
+        assert c.config_pagina()["pantalla"] == {"id": 1, "juego": "triqui"}
+        datos = json.dumps({"juego": "triqui", "evento": "fin", "resultado": "gane"}).encode()
+        pedido = urllib.request.Request(f"http://127.0.0.1:{puerto}/juego?t={token}", data=datos,
+                                        method="POST", headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(pedido, timeout=5) as r:
+            assert json.loads(r.read()) == {"ok": True}
+        assert eventos == [{"juego": "triqui", "evento": "fin", "resultado": "gane"}]
+        datos = json.dumps({"juego": "triqui", "evento": "cerrar"}).encode()
+        pedido = urllib.request.Request(f"http://127.0.0.1:{puerto}/juego?t={token}", data=datos,
+                                        method="POST")
+        urllib.request.urlopen(pedido, timeout=5).close()
+        assert c.juego_en_pantalla is None
+        malo = urllib.request.Request(f"http://127.0.0.1:{puerto}/juego?t=malo", data=datos,
+                                      method="POST")
+        try:
+            urllib.request.urlopen(malo, timeout=5)
+            raise AssertionError("sin el código no debe dejar")
+        except urllib.error.HTTPError as e:
+            assert e.code == 403
+    finally:
+        c.detener()

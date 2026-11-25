@@ -314,6 +314,180 @@
   @media (prefers-reduced-motion: no-preference) {
     #vigilando .punto { animation: pulso 1s ease-in-out infinite alternate; }
   }
+
+  /* ------------------------------------------------ Juegos en la pantalla */
+  #boton-juegos {
+    position: fixed; top: max(12px, env(safe-area-inset-top));
+    left: calc(max(14px, env(safe-area-inset-left)) + 204px); display: none; align-items: center;
+    justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, .09); color: #eef3f7;
+  }
+  #boton-juegos svg { width: 24px; height: 24px; fill: currentColor; }
+  body.encendido #boton-juegos { display: flex; }
+  body.jugando #pausa, body.jugando #boton-ajustes, body.jugando #boton-juegos { display: none; }
+  #subtitulo, #actividad { z-index: 30; }
+  /* Jugando, lo que dice el robot sale arriba (abajo están los botones del juego) */
+  body.jugando #subtitulo { top: max(10px, env(safe-area-inset-top)); bottom: auto; background: #1b2630; }
+  body.jugando #actividad { display: none; }
+  #juegos {
+    position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column;
+    background: #05080b; color: #eef3f7;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+             max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+  body.jugando #juegos { display: flex; }
+  #j-barra { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+  #j-barra h2 { margin: 0; font-size: 20px; color: #fff; flex: 1; white-space: nowrap;
+                overflow: hidden; text-overflow: ellipsis; }
+  #j-marcador { font-size: 15px; font-variant-numeric: tabular-nums; color: #c9d3db; white-space: nowrap; }
+  #j-barra button {
+    font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 16px; border: 0;
+    border-radius: 999px; background: rgba(255, 255, 255, .1); color: #eef3f7;
+  }
+  #j-barra button:active, .j-boton:active, .j-opcion:active { transform: scale(.96); }
+  #j-menu-btn[hidden] { display: none; }
+  /* Los ojitos del robot, en pequeño, para que siga "presente" mientras juegan */
+  #mini-ojos { display: flex; gap: 7px; padding: 0 4px; }
+  #mini-ojos span {
+    width: 14px; height: 20px; border-radius: 6px; background: var(--mini, #5fd4ff);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--mini, #5fd4ff) 50%, transparent);
+    transition: background .4s ease, height .2s ease;
+  }
+  #mini-ojos.pensando span { height: 12px; }
+  @media (prefers-reduced-motion: no-preference) {
+    #mini-ojos span { animation: miniParpadeo 4.5s infinite; }
+  }
+  @keyframes miniParpadeo { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+  #j-zona {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 2.5vmin; overflow: hidden;
+  }
+  .j-estado { font-size: clamp(16px, 4.2vmin, 26px); font-weight: 600; text-align: center; min-height: 1.4em; color: #fff; }
+  .j-botones { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .j-boton {
+    font: inherit; font-size: 17px; font-weight: 700; min-height: 48px; padding: 0 24px; border: 0;
+    border-radius: 999px; background: #5fd4ff; color: #002233;
+  }
+  .j-boton.sec { background: rgba(255, 255, 255, .12); color: #eef3f7; }
+  /* Acostado (como va en el robot): los botones de "otra vez" van a un lado */
+  @media (orientation: landscape) {
+    #juegos .j-botones {
+      position: absolute; right: max(14px, env(safe-area-inset-right));
+      bottom: max(14px, env(safe-area-inset-bottom)); flex-direction: column;
+    }
+    #juegos #triqui, #juegos #memoria { --lado: min(60vw, calc(100dvh - 112px)); }
+  }
+
+  /* Menú */
+  #j-menu {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;
+    width: min(100%, 760px); overflow-y: auto; padding: 4px;
+  }
+  .j-tarjeta {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px;
+    border: 0; border-radius: 18px; background: #121a21; color: #eef3f7; font: inherit;
+    text-align: left; min-height: 112px;
+  }
+  .j-tarjeta:active { background: #1b2630; transform: scale(.98); }
+  .j-tarjeta .icono { font-size: 34px; line-height: 1.1; }
+  .j-tarjeta b { font-size: 18px; color: #fff; }
+  .j-tarjeta small { font-size: 14px; color: #9aa4ad; line-height: 1.3; }
+
+  /* Triqui */
+  #triqui {
+    --lado: min(84vw, calc(100dvh - 190px)); width: var(--lado); height: var(--lado);
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .celda {
+    border: 0; border-radius: 16px; background: #121a21; color: #fff; font: inherit;
+    font-size: calc(var(--lado) / 4.2); font-weight: 800; line-height: 1; display: flex;
+    align-items: center; justify-content: center; padding: 0;
+  }
+  .celda.x { color: #ffd166; }
+  .celda.o { color: #5fd4ff; }
+  .celda.linea { background: #24323d; }
+  @media (prefers-reduced-motion: no-preference) {
+    .celda.x, .celda.o { animation: aparecer .18s ease-out; }
+  }
+  @keyframes aparecer { from { transform: scale(.4); opacity: 0; } }
+
+  /* Ahorcado */
+  #ahorcado { display: flex; gap: 3vmin; align-items: center; justify-content: center; width: 100%;
+              flex: 1; min-height: 0; }
+  @media (orientation: portrait) { #ahorcado { flex-direction: column; } }
+  #horca { width: min(46vmin, 220px); height: auto; flex: none; }
+  #horca line, #horca circle { stroke: #eef3f7; stroke-width: 5; stroke-linecap: round; fill: none; }
+  #horca .base { stroke: #5c6a75; }
+  #horca .parte { opacity: 0; transition: opacity .25s ease; }
+  #horca .parte.ya { opacity: 1; stroke: #ff8a80; }
+  .a-lado { display: flex; flex-direction: column; align-items: center; gap: 2vmin; min-width: 0; }
+  #palabra { display: flex; gap: 1.2vmin; flex-wrap: wrap; justify-content: center; }
+  #palabra span {
+    width: clamp(22px, 6.4vmin, 46px); border-bottom: 3px solid #5c6a75; text-align: center;
+    font-size: clamp(20px, 6vmin, 40px); font-weight: 800; color: #fff; line-height: 1.3;
+  }
+  #palabra span.perdida { color: #ff8a80; }
+  #letras { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; width: min(94vw, 520px); }
+  #letras button {
+    border: 0; border-radius: 10px; background: #1b2630; color: #fff; font: inherit;
+    font-size: clamp(15px, 4vmin, 21px); font-weight: 700; min-height: 40px; padding: 0;
+  }
+  #letras button.bien { background: #1f6f4a; }
+  #letras button.mal { background: #3a1f22; color: #a37a7d; }
+
+  /* Piedra, papel o tijera */
+  #ppt-duelo { display: flex; align-items: center; gap: 6vmin; }
+  .ppt-mano { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; color: #9aa4ad; }
+  .ppt-mano span { font-size: clamp(60px, 20vmin, 140px); line-height: 1.1; }
+  .ppt-mano.gana span { filter: drop-shadow(0 0 14px #ffd166); }
+  #ppt-vs { font-size: 22px; font-weight: 800; color: #5c6a75; }
+  .j-opciones { display: flex; gap: 14px; }
+  .j-opcion {
+    width: clamp(78px, 19vmin, 120px); height: clamp(78px, 19vmin, 120px); border: 0;
+    border-radius: 22px; background: #121a21; font-size: clamp(38px, 10vmin, 60px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #eef3f7; font-family: inherit;
+  }
+  .j-opcion small { font-size: 13px; color: #9aa4ad; }
+  .j-opcion:disabled { opacity: .45; }
+  @media (prefers-reduced-motion: no-preference) {
+    .ppt-mano.agita span { animation: agitar .3s ease-in-out infinite alternate; }
+  }
+  @keyframes agitar { to { transform: translateY(-12%) rotate(-8deg); } }
+
+  /* Memoria */
+  #memoria {
+    --lado: min(84vw, calc(100dvh - 190px)); width: var(--lado); height: var(--lado);
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .carta {
+    border: 0; border-radius: 14px; background: #1d3a52; font-size: calc(var(--lado) / 7.5);
+    display: flex; align-items: center; justify-content: center; padding: 0; color: transparent;
+    transition: background .2s ease, transform .2s ease;
+  }
+  .carta::after { content: "?"; color: #5fd4ff; font-weight: 800; font-size: .7em; }
+  .carta.vista, .carta.lista { background: #f4f1e8; color: initial; }
+  .carta.vista::after, .carta.lista::after { content: none; }
+  .carta.lista { background: #cdeccf; transform: scale(.94); }
+
+  /* Atrapa la abeja */
+  #campo {
+    position: relative; width: 100%; flex: 1; min-height: 0; border-radius: 18px;
+    background: radial-gradient(circle at 30% 80%, #17361f, #0b1a10 70%); overflow: hidden;
+    touch-action: manipulation;
+  }
+  #abeja {
+    position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; border: 0;
+    background: none; font-size: 52px; line-height: 1; padding: 0;
+    transition: left .25s ease, top .25s ease;
+  }
+  #abeja.pum { transform: scale(1.3); }
+  #tiempo { width: 100%; height: 8px; border-radius: 4px; background: #1b2630; overflow: hidden; }
+  #tiempo div { height: 100%; width: 100%; background: #ffd166; transition: width .2s linear; }
+  #cuenta {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 22vmin; font-weight: 800; color: #fff; pointer-events: none;
+  }
 </style>
 </head>
 <body>
@@ -349,6 +523,19 @@
   <button id="boton-ajustes" type="button" aria-label="Ajustes: voz y cámara">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.7 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
   </button>
+  <button id="boton-juegos" type="button" aria-label="Juegos">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 6h9a5.5 5.5 0 0 1 5.3 7l-1 3.6a2.6 2.6 0 0 1-4.5 1L14.7 16H9.3l-1.6 1.6a2.6 2.6 0 0 1-4.5-1l-1-3.6A5.5 5.5 0 0 1 7.5 6zM7 9v1.5H5.5v1.5H7v1.5h1.5V12H10v-1.5H8.5V9zm8.75.25a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm-1.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>
+  </button>
+  <section id="juegos" aria-label="Juegos">
+    <div id="j-barra">
+      <div id="mini-ojos" aria-hidden="true"><span></span><span></span></div>
+      <h2 id="j-titulo">Juegos</h2>
+      <span id="j-marcador"></span>
+      <button id="j-menu-btn" type="button" hidden>Juegos</button>
+      <button id="j-salir" type="button">Salir</button>
+    </div>
+    <div id="j-zona"></div>
+  </section>
   <div id="subtitulo"></div>
   <div id="vigilando"><span class="punto"></span>Vigilando</div>
   <div id="destello"></div>
@@ -544,6 +731,10 @@ async function enviarFotos() {
       if (s.ancho_max) ajustes.ancho_max = s.ancho_max;
       if (s.emocion) { emocionPC = s.emocion; mostrarEmocion(); }
       if ('elevenlabs' in s) pintarEleven(s.elevenlabs);
+      if (s.pantalla && s.pantalla.id > juego.pantallaId) {  // el PC abre o cierra un juego
+        juego.pantallaId = s.pantalla.id;
+        if (s.pantalla.juego) abrirJuego(s.pantalla.juego); else cerrarJuegos(false);
+      }
       document.body.classList.toggle('vigilando', !!s.vigilando);
       document.body.classList.toggle('desactualizada', !!s.version && !!CONFIG.version
                                                         && s.version !== CONFIG.version);
@@ -1144,6 +1335,479 @@ function alternarAjustes(e) {
 }
 $('#estado').addEventListener('click', alternarAjustes);
 $('#boton-ajustes').addEventListener('click', alternarAjustes);
+
+// ---------------------------------------------------------------- Juegos en la pantalla
+// Se juegan tocando. La página le cuenta al PC cómo va (POST /juego) y el robot comenta,
+// pone caras y pita. El PC también puede abrir uno por voz ("juguemos triqui").
+
+const zona = $('#j-zona');
+const JUEGOS = {
+  triqui: { nombre: 'Triqui', icono: '⭕', desc: 'Tres en línea contra mí', iniciar: iniciarTriqui },
+  ahorcado: { nombre: 'Ahorcado', icono: '🔤', desc: 'Adivina mi palabra letra por letra', iniciar: iniciarAhorcado },
+  ppt: { nombre: 'Piedra, papel o tijera', icono: '✊', desc: 'El primero que llegue a 3', iniciar: iniciarPPT },
+  memoria: { nombre: 'Memoria', icono: '🃏', desc: 'Encuentra las 8 parejas', iniciar: iniciarMemoria },
+  abeja: { nombre: 'Atrapa la abeja', icono: '🐝', desc: '20 segundos de reflejos', iniciar: iniciarAbeja },
+};
+const juego = { actual: null, pantallaId: (CONFIG.pantalla || {}).id || 0, timers: [],
+                marcador: { tu: 0, yo: 0 }, miniOjos: null };
+
+function avisarJuego(datos) {
+  fetch('/juego?t=' + encodeURIComponent(token), {
+    method: 'POST', body: JSON.stringify(datos), headers: { 'Content-Type': 'application/json' },
+  }).catch(() => {});
+}
+
+function despues(ms, fn) {
+  const t = setTimeout(fn, ms);
+  juego.timers.push(t);
+  return t;
+}
+
+function limpiarJuego() {
+  for (const t of juego.timers) { clearTimeout(t); clearInterval(t); }
+  juego.timers = [];
+}
+
+function ponerMarcador(texto) { $('#j-marcador').textContent = texto || ''; }
+
+function pintarMiniOjos() {
+  const color = getComputedStyle(cara).getPropertyValue('--ojo').trim();
+  if (color) $('#mini-ojos').style.setProperty('--mini', color);
+}
+
+function pensandoMini(si) { $('#mini-ojos').classList.toggle('pensando', si); }
+
+function abrirJuegos() {
+  document.body.classList.add('jugando');
+  pintarMiniOjos();
+  if (!juego.miniOjos) juego.miniOjos = setInterval(pintarMiniOjos, 500);
+  mostrarMenuJuegos();
+}
+
+function salirDelJuego(avisar) {
+  if (juego.actual && avisar) avisarJuego({ juego: juego.actual, evento: 'cerrar' });
+  limpiarJuego();
+  juego.actual = null;
+  pensandoMini(false);
+}
+
+function mostrarMenuJuegos() {
+  salirDelJuego(true);
+  $('#j-titulo').textContent = 'Juegos';
+  $('#j-menu-btn').hidden = true;
+  ponerMarcador('');
+  zona.innerHTML = '<div id="j-menu"></div>';
+  for (const [id, j] of Object.entries(JUEGOS)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'j-tarjeta';
+    b.innerHTML = '<span class="icono"></span><b></b><small></small>';
+    b.querySelector('.icono').textContent = j.icono;
+    b.querySelector('b').textContent = j.nombre;
+    b.querySelector('small').textContent = j.desc;
+    b.addEventListener('click', () => abrirJuego(id));
+    $('#j-menu').appendChild(b);
+  }
+}
+
+function abrirJuego(id) {
+  if (!JUEGOS[id]) return;
+  if (!document.body.classList.contains('jugando')) abrirJuegos();
+  const otro = juego.actual !== id;
+  salirDelJuego(juego.actual !== null && otro);
+  if (otro) juego.marcador = { tu: 0, yo: 0 };
+  juego.actual = id;
+  $('#j-titulo').textContent = JUEGOS[id].nombre;
+  $('#j-menu-btn').hidden = false;
+  ponerMarcador('');
+  zona.innerHTML = '';
+  JUEGOS[id].iniciar();
+}
+
+function cerrarJuegos(avisar) {
+  salirDelJuego(avisar);
+  if (juego.miniOjos) { clearInterval(juego.miniOjos); juego.miniOjos = null; }
+  document.body.classList.remove('jugando');
+  zona.innerHTML = '';
+}
+
+// Al terminar: el mensaje, el aviso al robot y los botones de "otra vez" / menú
+function terminarJuego(texto, datos) {
+  $('#j-estado').textContent = texto;
+  avisarJuego(Object.assign({ juego: juego.actual, evento: 'fin' }, datos));
+  const id = juego.actual;
+  const botones = document.createElement('div');
+  botones.className = 'j-botones';
+  botones.innerHTML = '<button type="button" class="j-boton">Otra vez</button>'
+                    + '<button type="button" class="j-boton sec">Otros juegos</button>';
+  botones.children[0].addEventListener('click', () => { zona.innerHTML = ''; JUEGOS[id].iniciar(); });
+  botones.children[1].addEventListener('click', mostrarMenuJuegos);
+  zona.appendChild(botones);
+}
+
+function marcadorTuYo() {
+  ponerMarcador('Tú ' + juego.marcador.tu + ' · ' + juego.marcador.yo + ' Yo');
+}
+
+$('#boton-juegos').addEventListener('click', (e) => { e.stopPropagation(); abrirJuegos(); });
+$('#j-salir').addEventListener('click', () => cerrarJuegos(true));
+$('#j-menu-btn').addEventListener('click', mostrarMenuJuegos);
+
+// ---------------------------------------------------------------- Triqui
+const LINEAS = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+
+function ganadorTriqui(t) {
+  for (const l of LINEAS) {
+    if (t[l[0]] && t[l[0]] === t[l[1]] && t[l[0]] === t[l[2]]) return { quien: t[l[0]], linea: l };
+  }
+  return t.every(Boolean) ? { quien: 'empate', linea: [] } : null;
+}
+
+function minimax(t, turno) {
+  const g = ganadorTriqui(t);
+  if (g) return g.quien === 'O' ? 10 : g.quien === 'X' ? -10 : 0;
+  let mejor = turno === 'O' ? -Infinity : Infinity;
+  for (let i = 0; i < 9; i++) {
+    if (t[i]) continue;
+    t[i] = turno;
+    const v = minimax(t, turno === 'O' ? 'X' : 'O') * 0.9;
+    t[i] = '';
+    mejor = turno === 'O' ? Math.max(mejor, v) : Math.min(mejor, v);
+  }
+  return mejor;
+}
+
+// El robot juega bien, pero a veces se equivoca (si no, nunca le ganarían)
+function movidaRobot(t) {
+  const libres = t.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+  for (const i of libres) {  // si puede ganar ya, gana
+    t[i] = 'O';
+    const gana = ganadorTriqui(t);
+    t[i] = '';
+    if (gana && gana.quien === 'O') return i;
+  }
+  if (Math.random() < 0.25) return libres[Math.floor(Math.random() * libres.length)];
+  let mejor = -Infinity, elegidas = [];
+  for (const i of libres) {
+    t[i] = 'O';
+    const v = minimax(t, 'X');
+    t[i] = '';
+    if (v > mejor) { mejor = v; elegidas = [i]; } else if (v === mejor) elegidas.push(i);
+  }
+  return elegidas[Math.floor(Math.random() * elegidas.length)];
+}
+
+function iniciarTriqui() {
+  const partidas = juego.marcador.tu + juego.marcador.yo + (juego.marcador.empates || 0);
+  const t = Array(9).fill('');
+  let fin = false, ocupado = false;
+  zona.innerHTML = '<div class="j-estado" id="j-estado"></div><div id="triqui"></div>';
+  const celdas = [];
+  for (let i = 0; i < 9; i++) {
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = 'celda';
+    c.setAttribute('aria-label', 'Casilla ' + (i + 1));
+    c.addEventListener('click', () => tocar(i));
+    $('#triqui').appendChild(c);
+    celdas.push(c);
+  }
+  marcadorTuYo();
+  function poner(i, quien) {
+    t[i] = quien;
+    celdas[i].textContent = quien;
+    celdas[i].classList.add(quien.toLowerCase());
+  }
+  function revisar() {
+    const g = ganadorTriqui(t);
+    if (!g) return false;
+    fin = true;
+    for (const i of g.linea) celdas[i].classList.add('linea');
+    if (g.quien === 'X') { juego.marcador.tu++; marcadorTuYo(); terminarJuego('¡Ganaste! 🎉', { resultado: 'gane' }); }
+    else if (g.quien === 'O') { juego.marcador.yo++; marcadorTuYo(); terminarJuego('¡Gané yo!', { resultado: 'perdi' }); }
+    else { juego.marcador.empates = (juego.marcador.empates || 0) + 1; terminarJuego('¡Empate!', { resultado: 'empate' }); }
+    return true;
+  }
+  function turnoRobot() {
+    ocupado = true;
+    pensandoMini(true);
+    $('#j-estado').textContent = 'Estoy pensando…';
+    despues(650, () => {
+      pensandoMini(false);
+      poner(movidaRobot(t), 'O');
+      ocupado = false;
+      if (!revisar()) $('#j-estado').textContent = 'Tu turno: eres la X';
+    });
+  }
+  function tocar(i) {
+    if (fin || ocupado || t[i]) return;
+    poner(i, 'X');
+    if (!revisar()) turnoRobot();
+  }
+  avisarJuego({ juego: 'triqui', evento: 'empezar' });
+  if (partidas % 2 === 1) turnoRobot();  // se turnan para empezar
+  else $('#j-estado').textContent = 'Tu turno: eres la X';
+}
+
+// ---------------------------------------------------------------- Ahorcado
+const PALABRAS = {
+  'es un animal': ['ELEFANTE', 'JIRAFA', 'TORTUGA', 'MARIPOSA', 'COCODRILO', 'CANGURO', 'PINGUINO',
+                   'DELFIN', 'CONEJO', 'ARDILLA', 'CABALLO', 'TIBURON', 'GALLINA', 'ABEJA', 'LORO'],
+  'es una fruta': ['MANZANA', 'BANANO', 'FRESA', 'SANDIA', 'MANGO', 'PIÑA', 'GUAYABA', 'MARACUYA',
+                   'NARANJA', 'MANDARINA', 'PAPAYA', 'LULO'],
+  'está en la casa': ['NEVERA', 'CUCHARA', 'ALMOHADA', 'VENTANA', 'ESCALERA', 'LAVADORA',
+                      'TELEVISOR', 'CAMA', 'ESPEJO', 'SOFA'],
+  'es un transporte': ['AVION', 'BICICLETA', 'HELICOPTERO', 'TREN', 'BARCO', 'COHETE', 'BUS', 'MOTO'],
+};
+const VIDAS = 6;
+
+function iniciarAhorcado() {
+  const pistas = Object.keys(PALABRAS);
+  const pista = pistas[Math.floor(Math.random() * pistas.length)];
+  const lista = PALABRAS[pista];
+  const palabra = lista[Math.floor(Math.random() * lista.length)];
+  const vistas = new Set();
+  let errores = 0, fin = false;
+  zona.innerHTML = `
+    <div class="j-estado" id="j-estado"></div>
+    <div id="ahorcado">
+      <svg id="horca" viewBox="0 0 120 150" aria-hidden="true">
+        <line class="base" x1="10" y1="142" x2="70" y2="142"/><line class="base" x1="30" y1="142" x2="30" y2="10"/>
+        <line class="base" x1="30" y1="10" x2="85" y2="10"/><line class="base" x1="85" y1="10" x2="85" y2="28"/>
+        <circle class="parte" cx="85" cy="40" r="12"/><line class="parte" x1="85" y1="52" x2="85" y2="95"/>
+        <line class="parte" x1="85" y1="64" x2="68" y2="80"/><line class="parte" x1="85" y1="64" x2="102" y2="80"/>
+        <line class="parte" x1="85" y1="95" x2="70" y2="120"/><line class="parte" x1="85" y1="95" x2="100" y2="120"/>
+      </svg>
+      <div class="a-lado"><div id="palabra"></div><div id="letras"></div></div>
+    </div>`;
+  const partes = zona.querySelectorAll('#horca .parte');
+  for (const ch of palabra) {
+    const s = document.createElement('span');
+    s.dataset.letra = ch;
+    $('#palabra').appendChild(s);
+  }
+  const estado = () => {
+    $('#j-estado').textContent = 'Pista: ' + pista + ' · vidas: ' + '❤️'.repeat(VIDAS - errores);
+  };
+  for (const letra of 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ') {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = letra;
+    b.addEventListener('click', () => tocar(letra, b));
+    $('#letras').appendChild(b);
+  }
+  function mostrar(todo) {
+    for (const s of $('#palabra').children) {
+      if (vistas.has(s.dataset.letra)) s.textContent = s.dataset.letra;
+      else if (todo) { s.textContent = s.dataset.letra; s.classList.add('perdida'); }
+    }
+  }
+  function tocar(letra, b) {
+    if (fin || vistas.has(letra) || b.disabled) return;
+    b.disabled = true;
+    if (palabra.includes(letra)) {
+      vistas.add(letra);
+      b.classList.add('bien');
+      mostrar(false);
+      if ([...palabra].every((c) => vistas.has(c))) {
+        fin = true;
+        terminarJuego('¡Adivinaste! 🎉', { resultado: 'gane', detalle: palabra });
+      }
+    } else {
+      b.classList.add('mal');
+      partes[errores].classList.add('ya');
+      errores++;
+      estado();
+      if (errores >= VIDAS) {
+        fin = true;
+        mostrar(true);
+        terminarJuego('¡Perdiste! Era ' + palabra, { resultado: 'perdi', detalle: palabra });
+      }
+    }
+  }
+  estado();
+  avisarJuego({ juego: 'ahorcado', evento: 'empezar', pista });
+}
+
+// ---------------------------------------------------------------- Piedra, papel o tijera
+const MANOS = { piedra: '✊', papel: '✋', tijera: '✌️' };
+const LE_GANA = { piedra: 'tijera', papel: 'piedra', tijera: 'papel' };
+
+function iniciarPPT() {
+  const puntos = { tu: 0, yo: 0 };
+  const historia = [];
+  let ocupado = false;
+  zona.innerHTML = `
+    <div class="j-estado" id="j-estado">Elige tu mano</div>
+    <div id="ppt-duelo">
+      <div class="ppt-mano" id="ppt-tu"><span>✊</span>Tú</div>
+      <div id="ppt-vs">VS</div>
+      <div class="ppt-mano" id="ppt-yo"><span>✊</span>Yo</div>
+    </div>
+    <div class="j-opciones" id="ppt-opciones"></div>`;
+  const pintar = () => ponerMarcador('Tú ' + puntos.tu + ' · ' + puntos.yo + ' Yo');
+  for (const [nombre, mano] of Object.entries(MANOS)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'j-opcion';
+    b.innerHTML = '<span></span><small></small>';
+    b.querySelector('span').textContent = mano;
+    b.querySelector('small').textContent = nombre;
+    b.addEventListener('click', () => jugar(nombre));
+    $('#ppt-opciones').appendChild(b);
+  }
+  // A veces juega "con estrategia": contra la mano que más usas
+  function eleccionRobot() {
+    const nombres = Object.keys(MANOS);
+    if (historia.length >= 3 && Math.random() < 0.4) {
+      const cuenta = {};
+      for (const h of historia) cuenta[h] = (cuenta[h] || 0) + 1;
+      const favorita = nombres.reduce((a, b) => ((cuenta[a] || 0) >= (cuenta[b] || 0) ? a : b));
+      return nombres.find((n) => LE_GANA[n] === favorita);
+    }
+    return nombres[Math.floor(Math.random() * 3)];
+  }
+  function jugar(tu) {
+    if (ocupado) return;
+    ocupado = true;
+    for (const b of $('#ppt-opciones').children) b.disabled = true;
+    const yo = eleccionRobot();
+    historia.push(tu);
+    const manoTu = $('#ppt-tu'), manoYo = $('#ppt-yo');
+    manoTu.classList.remove('gana'); manoYo.classList.remove('gana');
+    manoTu.querySelector('span').textContent = '✊';
+    manoYo.querySelector('span').textContent = '✊';
+    manoTu.classList.add('agita'); manoYo.classList.add('agita');
+    const pasos = ['Piedra…', 'Papel…', '¡Tijera!'];
+    pasos.forEach((p, i) => despues(i * 330, () => { $('#j-estado').textContent = p; }));
+    despues(1000, () => {
+      manoTu.classList.remove('agita'); manoYo.classList.remove('agita');
+      manoTu.querySelector('span').textContent = MANOS[tu];
+      manoYo.querySelector('span').textContent = MANOS[yo];
+      let texto;
+      if (tu === yo) texto = '¡Igualitos! Otra vez';
+      else if (LE_GANA[tu] === yo) { puntos.tu++; manoTu.classList.add('gana'); texto = '¡Punto para ti!'; }
+      else { puntos.yo++; manoYo.classList.add('gana'); texto = '¡Punto para mí!'; }
+      pintar();
+      $('#j-estado').textContent = texto;
+      if (puntos.tu >= 3 || puntos.yo >= 3) {
+        const gane = puntos.tu >= 3;
+        terminarJuego(gane ? '¡Ganaste ' + puntos.tu + ' a ' + puntos.yo + '! 🎉'
+                           : '¡Gané ' + puntos.yo + ' a ' + puntos.tu + '!',
+                      { resultado: gane ? 'gane' : 'perdi' });
+        return;
+      }
+      ocupado = false;
+      for (const b of $('#ppt-opciones').children) b.disabled = false;
+    });
+  }
+  pintar();
+  avisarJuego({ juego: 'ppt', evento: 'empezar' });
+}
+
+// ---------------------------------------------------------------- Memoria
+const FICHAS = ['🐝', '🌻', '🍎', '🐶', '🚀', '⭐', '🎈', '🐢', '🍉', '🦋', '🐱', '🌈'];
+
+function iniciarMemoria() {
+  const elegidas = [...FICHAS].sort(() => Math.random() - 0.5).slice(0, 8);
+  const cartas = [...elegidas, ...elegidas].sort(() => Math.random() - 0.5);
+  let abiertas = [], intentos = 0, parejas = 0;
+  zona.innerHTML = '<div class="j-estado" id="j-estado">Toca dos cartas</div><div id="memoria"></div>';
+  const pintar = () => ponerMarcador('Intentos: ' + intentos);
+  cartas.forEach((ficha, i) => {
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = 'carta';
+    c.setAttribute('aria-label', 'Carta ' + (i + 1));
+    c.addEventListener('click', () => tocar(c, ficha));
+    $('#memoria').appendChild(c);
+  });
+  function tocar(c, ficha) {
+    if (abiertas.length === 2 || c.classList.contains('vista') || c.classList.contains('lista')) return;
+    c.classList.add('vista');
+    c.textContent = ficha;
+    abiertas.push({ c, ficha });
+    if (abiertas.length < 2) return;
+    intentos++;
+    pintar();
+    const [a, b] = abiertas;
+    if (a.ficha === b.ficha) {
+      a.c.classList.replace('vista', 'lista');
+      b.c.classList.replace('vista', 'lista');
+      abiertas = [];
+      parejas++;
+      $('#j-estado').textContent = parejas < 8 ? '¡Pareja! Van ' + parejas + ' de 8' : '';
+      if (parejas === 8) terminarJuego('¡Lo lograste en ' + intentos + ' intentos! 🎉',
+                                       { resultado: 'gane', intentos });
+    } else {
+      despues(850, () => {
+        for (const x of abiertas) { x.c.classList.remove('vista'); x.c.textContent = ''; }
+        abiertas = [];
+      });
+    }
+  }
+  pintar();
+  avisarJuego({ juego: 'memoria', evento: 'empezar' });
+}
+
+// ---------------------------------------------------------------- Atrapa la abeja
+const DURACION_ABEJA = 20;
+
+function leerRecord() {
+  try { return Number(localStorage.getItem('robot-record-abeja')) || 0; } catch (e) { return 0; }
+}
+
+function iniciarAbeja() {
+  let puntos = 0, quedan = DURACION_ABEJA, jugando = false;
+  zona.innerHTML = `
+    <div class="j-estado" id="j-estado">¡Prepárate!</div>
+    <div id="tiempo"><div></div></div>
+    <div id="campo"><button type="button" id="abeja" aria-label="Abeja">🐝</button><div id="cuenta"></div></div>`;
+  const campo = $('#campo'), abeja = $('#abeja');
+  const record = leerRecord();
+  const pintar = () => ponerMarcador('Puntos: ' + puntos + (record ? ' · récord ' + record : ''));
+  function mover() {
+    const r = campo.getBoundingClientRect();
+    abeja.style.left = (40 + Math.random() * Math.max(0, r.width - 80)) + 'px';
+    abeja.style.top = (40 + Math.random() * Math.max(0, r.height - 80)) + 'px';
+  }
+  function saltar() {  // cada vez más rápida
+    if (!jugando) return;
+    mover();
+    despues(Math.max(480, 1100 - puntos * 30), saltar);
+  }
+  abeja.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!jugando) return;
+    puntos++;
+    pintar();
+    abeja.classList.add('pum');
+    setTimeout(() => abeja.classList.remove('pum'), 120);
+    mover();
+  });
+  mover();
+  pintar();
+  ['3', '2', '1', '¡Ya!'].forEach((n, i) => despues(i * 700, () => { $('#cuenta').textContent = n; }));
+  despues(2800, () => {
+    $('#cuenta').textContent = '';
+    $('#j-estado').textContent = '¡Atrápala!';
+    jugando = true;
+    saltar();
+    const reloj = setInterval(() => {
+      quedan -= 0.2;
+      $('#tiempo div').style.width = Math.max(0, quedan / DURACION_ABEJA * 100) + '%';
+      if (quedan > 0) return;
+      clearInterval(reloj);
+      jugando = false;
+      const nuevo = puntos > record;
+      if (nuevo) { try { localStorage.setItem('robot-record-abeja', String(puntos)); } catch (e) { /* sin guardar */ } }
+      terminarJuego((nuevo && record ? '¡Nuevo récord! ' : '¡Tiempo! ') + puntos + ' abejas 🐝',
+                    { resultado: 'gane', puntos, record: nuevo && record > 0 });
+    }, 200);
+    juego.timers.push(reloj);
+  });
+  avisarJuego({ juego: 'abeja', evento: 'empezar' });
+}
 </script>
 </body>
 </html>
