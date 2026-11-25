@@ -280,8 +280,10 @@ class Cerebro:
         nombres = {h["name"] for h in self.herramientas}
         apodos = [a for a in apodos if a and a != nombre]
         self.sistema = SISTEMA.format(nombre=nombre) + (
-            f"\n\nTambién te llaman {' o '.join(apodos)}: responde igual a cualquiera de tus "
-            "nombres." if apodos else "") + (
+            "\n\nTambién te llaman "
+            + (", ".join(apodos[:-1]) + " o " + apodos[-1] if len(apodos) > 1 else apodos[0])
+            + ": son apodos de cariño; responde igual a cualquiera de tus nombres."
+            if apodos else "") + (
             SISTEMA_GOOGLE.format(correo=correo_dueno or "desconocida")
             if "preparar_correo" in nombres else "") + (
             SISTEMA_WHATSAPP if "preparar_whatsapp" in nombres else "") + (

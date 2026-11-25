@@ -373,9 +373,10 @@ guarda en `datos/compras.json`.
 ## Sus nombres
 
 Responde a `nombre` y a los `apodos` de `robot.toml` (por ejemplo RobotBee, Roberto y Bee).
-Los apodos cortos como "Bee" suenan igual que otras palabras ("vi"), así que solo cuentan
+Los apodos cortos o comunes, como "Bee" (suena como "vi") o "Gordo", solo cuentan
 al principio y con una pausa ("Bee, ¿qué hora es?"), solos ("¿Bee?") o después de
-"hey/oye" ("oye Bee, baila"). Claude también sabe que lo llaman así.
+"hey/oye" ("oye gordo, baila"): "qué gordo está el perro" no lo despierta. Claude también
+sabe que son apodos de cariño.
 
 ## Si responde lento: la memoria del PC
 

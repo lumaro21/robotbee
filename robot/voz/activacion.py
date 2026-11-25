@@ -19,6 +19,9 @@ ACOMPANANTES = {"ya", "ahi", "ahora", "porfa", "por", "favor", "hey", "oye", "ey
 # Lo que se dice antes de llamarlo ("oye Bee"): con eso, un apodo corto sí cuenta
 LLAMADOS = {"hey", "oye", "ey", "ei", "hola", "ok", "okey", "oiga", "ay", "eh"}
 CORTO = 3  # un nombre que suena así de corto ("bi") se confunde con otras palabras
+# Un apodo de hasta estas letras puede ser una palabra de todos los días ("gordo", "bi" como
+# "vi"): solo cuenta cuando claramente lo llaman (con pausa, solo o después de "oye")
+APODO_COMUN = 5
 
 
 def normalizar(texto: str) -> str:
@@ -36,9 +39,13 @@ def es_orden_de_parar(texto: str) -> bool:
 class Activacion:
     def __init__(self, nombre: str, ventana_s: float = 20.0, apodos=()) -> None:
         self.nombre = normalizar(nombre).split()
-        # Todos los nombres a los que responde, como suenan: "robotbi", "roberto", "bi"
-        self.nombres = [self._sonido("".join(normalizar(n).split()))
-                        for n in [nombre, *apodos] if normalizar(n)]
+        # Todos los nombres a los que responde, como suenan ("robotbi", "roberto", "bi",
+        # "gordo"), y si son de los que solo cuentan cuando claramente lo llaman
+        self.nombres = []
+        for i, n in enumerate([nombre, *apodos]):
+            sonido = self._sonido("".join(normalizar(n).split()))
+            if sonido:
+                self.nombres.append((sonido, i > 0 and len(sonido) <= APODO_COMUN))
         self.ventana_s = ventana_s
         self._abierta_hasta = 0.0
 
@@ -76,11 +83,11 @@ class Activacion:
         palabras = [normalizar(p) for p in originales]
         for inicio in range(min(4, len(palabras))):
             mejor = None  # (parecido, cuántas palabras)
-            for objetivo in self.nombres:
+            for objetivo, estricto in self.nombres:
                 corto = len(objetivo) <= CORTO
-                if corto and not self._llamado_corto(originales, palabras, inicio):
+                if estricto and not self._llamado_corto(originales, palabras, inicio):
                     continue
-                for largo in ((1,) if corto else (1, 2, 3)):
+                for largo in ((1,) if estricto else (1, 2, 3)):
                     if inicio + largo > len(palabras):
                         break
                     candidato = self._sonido("".join(palabras[inicio:inicio + largo]))
