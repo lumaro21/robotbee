@@ -107,6 +107,18 @@ _VEL_FIJAR = re.compile(
     r"^(?:(?:pon|cambia|sube|baja|ponte)\s+)?(?:la\s+|tu\s+|a\s+)?velocidad\s+(?:a|al|en|de)\s+"
     r"(?P<n>\w+)(?:\s*(?:por\s*ciento|porciento))?$|^(?:ve|anda)\s+a\s+toda\s+velocidad$")
 ORDENES_DE_MOVERSE = ("explorar", "volver", "ir", "buscar", "seguir")
+# Juegos (robot.juegos). Los de palabras (adivinanzas, trivia...) los juega Claude.
+_JUGAR = re.compile(r"^(?:juguemos|jugamos|vamos a jugar|quiero jugar|juega|juegas|podemos jugar|"
+                    r"(?:quieres|te gustaria) jugar)\s+(?:a\s+)?(?:las?\s+|el\s+|los\s+)?"
+                    r"(?P<juego>escondidas|escondite|esconderse|estatuas|estatua|congelados|"
+                    r"congelado|simon dice|simon|baile)$")
+_BAILAR = re.compile(r"^(?:baila|bailate algo|ponte a bailar|a bailar|haz un baile|bailemos)$")
+_DEJAR_JUGAR = re.compile(r"^(?:ya no juguemos|ya no quiero jugar|no juguemos mas|se acabo el juego|"
+                          r"termina el juego|terminemos el juego|deja de jugar|fin del juego|"
+                          r"ya no mas juego)$")
+JUEGO_DE = {"escondidas": "escondidas", "escondite": "escondidas", "esconderse": "escondidas",
+            "estatuas": "estatuas", "estatua": "estatuas", "congelados": "estatuas",
+            "congelado": "estatuas", "simon dice": "simon", "simon": "simon", "baile": "baile"}
 
 
 def extraer_velocidad(t: str) -> tuple[str, int | None]:
@@ -153,6 +165,13 @@ def interpretar(texto: str) -> tuple[str, object] | None:
         return None
     if _DEJAR_EXPLORAR.match(t):
         return "dejar_explorar", None
+    m = _JUGAR.match(t)
+    if m:
+        return "jugar", JUEGO_DE[m.group("juego")]
+    if _BAILAR.match(t):
+        return "jugar", "baile"
+    if _DEJAR_JUGAR.match(t):
+        return "dejar_jugar", None
     m = _VEL_CAMBIO.match(t)
     if m:
         return "velocidad", ("+" if m.group("dir") in ("rapido", "deprisa", "aprisa") else "-", None)
@@ -235,8 +254,9 @@ def fecha_hablada(ahora: datetime) -> str:
 
 class ComandosLocales:
     def __init__(self, musica=None, volumen=None, reloj=datetime.now, explorador=None,
-                 cerebro=None, guardar_modelo=None, guardar_limite=None) -> None:
+                 cerebro=None, guardar_modelo=None, guardar_limite=None, juegos=None) -> None:
         self.musica = musica
+        self.juegos = juegos  # robot.juegos.Juegos
         self.explorador = explorador  # robot.explorar.Explorador
         self.cerebro = cerebro  # robot.cerebro.Cerebro: para cambiarle el modelo
         # Deja el modelo elegido en robot.toml, para que siga al reiniciar
@@ -248,6 +268,10 @@ class ComandosLocales:
 
     def atender(self, texto: str) -> str | None:
         """La respuesta para decir en voz alta, o None si este pedido es para Claude."""
+        if self.juegos is not None and self.juegos.simon_activo:
+            respuesta = self.juegos.simon(texto)  # en Simón dice, las órdenes son del juego
+            if respuesta is not None:
+                return respuesta
         # "explora la casa al 60 por ciento": la velocidad se separa de la orden
         sin_velocidad, velocidad = extraer_velocidad(normalizar(texto))
         orden = interpretar(sin_velocidad) if velocidad is not None else None
@@ -266,6 +290,15 @@ class ComandosLocales:
             return None
         if accion in ("cambiar_modelo", "consultar_modelo"):
             return self._modelo(accion, dato)
+        if accion in ("jugar", "dejar_jugar"):
+            if self.juegos is None:
+                return None
+            if accion == "dejar_jugar":
+                return "Listo, se acabó el juego. ¡Fue divertido!" if self.juegos.detener()                     else "No estábamos jugando a nada."
+            try:
+                return self.juegos.jugar(dato)
+            except ErrorRobot as e:
+                return str(e)
         if accion in ("limite", "gastado"):
             gasto = getattr(self.cerebro, "gasto", None)
             if gasto is None:

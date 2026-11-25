@@ -167,6 +167,12 @@ def main(argv=None) -> int:
     # Lo maneja el PC con el sensor de distancia y las caras: no gasta créditos.
     explorador = Buscador(cuerpo, celular, caras, cfg.explorar, cfg.buscar, registro=registro,
                           decir=avisar)
+    # Juegos (escondidas, estatuas, Simón dice, baile): también los maneja el PC, gratis
+    from robot.juegos import Juegos
+    from robot.vision.movimiento import DetectorMovimiento
+    juegos = Juegos(cuerpo, celular.decir, registro, buscador=explorador, celular=celular,
+                    musica=musica,
+                    detector=lambda: DetectorMovimiento(calentamiento=2, adaptacion=0.02))
 
     def aviso_vigilante(texto: str, jpeg: bytes | None) -> None:
         if whatsapp is None:
@@ -197,7 +203,7 @@ def main(argv=None) -> int:
         f"español ({sum(1 for v in d.get('voces', []) if v.get('mejorada'))} mejoradas)")
     servidor = crear_servidor(cuerpo, cfg.nombre, celular, google, conversacion, musica,
                               whatsapp, recordatorios, memoria, fotos, vigia, caras,
-                              explorador)
+                              explorador, juegos)
 
     for ruidoso in ("faster_whisper", "httpx", "httpcore", "huggingface_hub", "mcp", "uvicorn",
                     "uvicorn.access", "uvicorn.error", "comtypes"):
@@ -238,7 +244,7 @@ def main(argv=None) -> int:
                  f"${hoy['usd']:.2f} en {hoy['respuestas']} respuestas")
 
     asistente = Asistente(cfg, cuerpo, celular, transcriptor, cerebro, registro, musica,
-                          recordatorios, explorador)
+                          recordatorios, explorador, juegos)
     asistente.iniciar()
     # La batería: avisa por voz al 20 % y al 10 % (y le da la última lectura al panel)
     from robot.bateria import AvisoBateria
@@ -279,6 +285,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         registro("Apagando...")
     finally:
+        juegos.detener()
         explorador.detener()
         bateria.detener()
         panel.detener()
