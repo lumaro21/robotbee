@@ -11,7 +11,8 @@ import threading
 import time
 
 from robot import frases
-from robot.cerebro import explicar_error, separar_emocion
+from robot.cerebro import es_ignorar, explicar_error, separar_emocion
+from robot.comandos import normalizar
 from robot.comandos import ComandosLocales
 from robot.config import RAIZ, Config
 from robot.cuerpo.base import ErrorRobot
@@ -19,6 +20,12 @@ from robot.voz.activacion import Activacion, es_orden_de_parar
 
 CARACTERES_POR_SEGUNDO = 14  # para estimar cuánto tarda en decir una frase
 CARPETA_AUDIOS = RAIZ / "datos" / "audios"
+VOZ_MINIMA_S = 0.25  # menos voz que esto (según el detector de voz) es ruido
+# Lo que Whisper suele "oír" en el ruido: solo se cree si suena fuerte, como alguien cerca
+FANTASMAS = {"gracias", "muchas gracias", "gracias gracias", "eh", "mm", "mmm", "hmm", "ah",
+             "uh", "oh", "ay", "ok", "okay", "chao", "adios", "bye", "hola hola"}
+NIVEL_FANTASMA_DB = -30.0
+NIVEL_REFERENCIA_DB = -24.0  # cómo suena quien le habla de cerca (se ajusta al llamarlo)
 AUDIOS_GUARDADOS = 10
 
 # Lo que se ve en la cara del iPhone mientras usa cada herramienta.
@@ -69,10 +76,18 @@ class Asistente:
         self._hilos: list[threading.Thread] = []
         self._contador_audios = 0
         self._pensando = False
+        # Para no hacerle caso a conversaciones de fondo: qué tan fuerte sonó quien lo llamó
+        self._nivel_ref = NIVEL_REFERENCIA_DB
+        # Respuestas en vivo e interrupciones
+        self._respuesta_n = 0
+        self._cortada = False
+        self._dichas: list[str] = []  # lo que va diciendo de la respuesta de ahora
+        self._nota_interrupcion = ""
 
     def iniciar(self) -> None:
         self.celular.al_recibir_voz = self.recibir
         self.celular.al_cambiar_pausa = self._al_cambiar_pausa
+        self.celular.al_interrumpir = self._interrumpido
         # El iPhone volvió después de un buen rato: un saludo para avisar que ya está listo
         self.celular.al_conectar = lambda: self.celular.decir(frases.elegir("conectado"))
         if hasattr(self.cerebro, "al_usar_herramienta"):
@@ -148,6 +163,11 @@ class Asistente:
                 self._volver_a_esperar()
                 self._parar()
                 continue
+            medida = self._medir(wav)
+            if medida is not None and medida["voz_s"] < VOZ_MINIMA_S:
+                self.registro("  (casi no había voz: era ruido)")
+                self._volver_a_esperar()
+                continue
             if getattr(self.celular, "pausado", False):
                 self.registro("  (en pausa: no le respondo)")
                 self._volver_a_esperar()
@@ -158,10 +178,62 @@ class Asistente:
             if pedido is None:
                 self._volver_a_esperar()
                 continue
+            via = getattr(self.activacion, "via", None)
+            if medida is not None:
+                motivo = self._es_de_fondo(texto, via, medida["nivel_db"])
+                if motivo:
+                    self.registro(f"  ({motivo}: no le hago caso)")
+                    self._volver_a_esperar()
+                    continue
+                if via in ("nombre", "forzado"):
+                    self._nivel_ref = medida["nivel_db"]  # así suena quien me habla
             self.celular.mostrar_oido(texto)  # la cara muestra lo que entendió
             self._actividad("pensando")
             self.activacion.abrir()
-            self._pedidos.put(pedido)
+            self._pedidos.put((pedido, via == "ventana"))
+
+    @staticmethod
+    def _medir(wav: bytes) -> dict | None:
+        try:
+            from robot.voz.nivel import medir
+            from robot.voz.transcriptor import leer_wav
+            return medir(leer_wav(wav))
+        except Exception:  # un audio raro: no se filtra por nivel
+            return None
+
+    def _es_de_fondo(self, texto: str, via: str | None, nivel_db: float) -> str:
+        """Por qué no hacerle caso a esto (o "" si es para él)."""
+        t = normalizar(texto)
+        if via != "nombre" and t in FANTASMAS and nivel_db < NIVEL_FANTASMA_DB:
+            return f"«{texto}» muy bajito ({nivel_db:.0f} dB): parece ruido"
+        margen = self.cfg.voz.margen_fondo_db
+        if via == "ventana" and margen > 0:
+            minimo = max(self.cfg.voz.nivel_minimo_db, self._nivel_ref - margen)
+            if nivel_db < minimo:
+                return (f"sonó a {nivel_db:.0f} dB y quien me habla sonó a {self._nivel_ref:.0f}:"
+                        " parece una conversación de fondo")
+        return ""
+
+    def _interrumpido(self) -> None:
+        """Le hablaron mientras hablaba: se calla y escucha lo que le dicen."""
+        self._cortada = True
+        if self._dichas:
+            dicho = " ".join(self._dichas)[-300:]
+            self._nota_interrupcion = (f"(Te interrumpieron mientras hablabas; alcanzaste a "
+                                       f"decir: «{dicho}».) ")
+        self.activacion.abrir()
+        self.registro("Me interrumpieron: me callo y escucho.")
+
+    def _responder(self, pedido: str, sin_nombre: bool, al_frase) -> str:
+        responder = self.cerebro.responder
+        try:
+            import inspect
+            parametros = inspect.signature(responder).parameters
+        except (TypeError, ValueError):
+            parametros = {}
+        if "al_frase" in parametros:
+            return responder(pedido, al_frase=al_frase, sin_nombre=sin_nombre)
+        return responder(pedido)
 
     def _al_cambiar_pausa(self, pausado: bool) -> None:
         try:  # los ojos del EV3 también duermen en la pausa
@@ -227,9 +299,14 @@ class Asistente:
 
     def _bucle_pensar(self) -> None:
         while True:
-            pedido = self._pedidos.get()
-            if pedido is None:
+            item = self._pedidos.get()
+            if item is None:
                 return
+            pedido, sin_nombre = item if isinstance(item, tuple) else (item, False)
+            en_vivo = False
+            self._respuesta_n += 1
+            self._cortada = False
+            self._dichas = []
             local = self.comandos.atender(pedido) if pedido else None
             if not pedido:  # solo dijo el nombre
                 respuesta = frases.elegir("llamado")
@@ -240,8 +317,26 @@ class Asistente:
                 self._pensando = True
                 self._actividad("pensando")
                 inicio = time.monotonic()
+                numero = self._respuesta_n
+                dichas = self._dichas
+
+                def al_frase(frase: str) -> None:
+                    """Cada frase se dice apenas Claude la termina (si no lo interrumpieron)."""
+                    if self._cortada or numero != self._respuesta_n:
+                        return
+                    emocion, limpio = separar_emocion(frase)
+                    if emocion:
+                        self._mostrar_emocion(emocion, 8)
+                    if not limpio or es_ignorar(limpio):
+                        return
+                    if not dichas:
+                        self._actividad(None)  # empieza a hablar: la cara deja de "pensar"
+                    dichas.append(limpio)
+                    self.celular.decir(limpio)
+
+                nota, self._nota_interrupcion = self._nota_interrupcion, ""
                 try:
-                    respuesta = self.cerebro.responder(pedido)
+                    respuesta = self._responder(nota + pedido, sin_nombre, al_frase)
                 except Exception as e:
                     self.registro(f"Error del cerebro: {type(e).__name__}: {e}")
                     respuesta = explicar_error(e)
@@ -249,14 +344,21 @@ class Asistente:
                     self._pensando = False
                 self.registro(f"Pensé {time.monotonic() - inicio:.1f} s")
                 emocion, respuesta = separar_emocion(respuesta)
-                if emocion:
+                if es_ignorar(respuesta):
+                    self.registro("  (no era para mí: no respondo)")
+                    self._actividad(None)
+                    continue
+                en_vivo = bool(dichas)
+                if emocion and not en_vivo:
                     self._mostrar_emocion(emocion, 6 + len(respuesta) / CARACTERES_POR_SEGUNDO)
                 gasto = getattr(self.cerebro, "gasto", None)
                 if gasto is not None:
                     self.celular.gasto_hoy = gasto.hoy()["usd"]
             self._actividad(None)
             if respuesta:
-                self.registro(f"Respondo: «{respuesta}»")
-                self.celular.decir(respuesta)
+                self.registro(f"Respondo: «{respuesta}»" + (" (en vivo)" if en_vivo else ""))
+                if not en_vivo:  # en vivo ya se fue diciendo frase por frase
+                    self._dichas = [respuesta]
+                    self.celular.decir(respuesta)
             self.activacion.abrir(self.cfg.voz.ventana_conversacion_s
                                   + len(respuesta) / CARACTERES_POR_SEGUNDO)

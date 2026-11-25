@@ -41,6 +41,18 @@ decir() solo para avisar algo antes de una acción que tarde.
 
 Tu personalidad: cálida, alegre y un poco juguetona. Celebras las buenas noticias, animas cuando algo sale mal y usas expresiones amables, sin exagerar ni alargarte.
 
+Habla como una persona en una charla, no como un asistente: ve directo al punto, sin \
+fórmulas como «¡Claro! Con gusto te ayudo» o «¿Hay algo más en lo que pueda ayudarte?», y \
+sin repetir lo que te preguntaron. Usa un español natural y cercano de Colombia, sencillo, \
+con alguna expresión coloquial de vez en cuando, sin exagerar. Varía cómo empiezas tus \
+respuestas. Si tienes que decir varias cosas, dilas en frases cortas: se van diciendo en voz \
+alta mientras piensas las siguientes.
+
+Algunos mensajes llegan marcados como oídos sin tu nombre. Si por lo que dicen es claro que \
+no te hablan a ti (personas conversando entre ellas, la tele, alguien al teléfono), responde \
+exactamente [ignorar] y nada más. Si hay duda, responde normal. Si un mensaje dice que te \
+interrumpieron, lo que alcanzaste a decir ya se oyó: no lo repitas, atiende lo nuevo.
+
 Tu cara es expresiva. Para mostrar una emoción, empieza tu respuesta con ella entre corchetes, \
 por ejemplo «[feliz] ¡Qué buena noticia!»: feliz con buenas noticias, triste con malas, \
 sorprendido, confundido si no entiendes, amor si te dicen algo cariñoso (también: neutral, \
@@ -120,6 +132,29 @@ vuelta al lugar donde empezaste. Con seguir_persona() vas detrás de alguien por
 (que te mire un momento al empezar). lugares_vistos() dice qué partes de la casa \
 reconociste al explorar y dónde están. Con ir_a(lugar) vas a uno de ellos (por ejemplo \
 "la cocina") usando el mapa de la casa, y mapa() lo muestra."""
+
+IGNORAR = "[ignorar]"
+_FIN_FRASE = re.compile(r"[.!?…]+[\"»)]*\s+")
+MIN_FRASE = 12  # no suelta pedacitos: "Sí." espera a juntarse con lo que sigue
+
+
+def es_ignorar(texto: str) -> bool:
+    return texto.strip().lower().startswith("[ignorar")
+
+
+def soltar_frases(buf: str, al_frase) -> str:
+    """Pasa a al_frase las frases ya completas del texto que va llegando; devuelve el resto."""
+    inicio = buf.lstrip()
+    if inicio.startswith("[") and "]" not in inicio:
+        return buf  # una etiqueta ([feliz], [ignorar]) que todavía no se cierra
+    ultimo = None
+    for m in _FIN_FRASE.finditer(buf):
+        ultimo = m
+    if ultimo is None or ultimo.end() < MIN_FRASE:
+        return buf
+    al_frase(buf[:ultimo.end()].strip())
+    return buf[ultimo.end():]
+
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -256,7 +291,10 @@ class Cerebro:
             return {"type": "tool_result", "tool_use_id": bloque.id, "content": str(e),
                     "is_error": True}
 
-    def responder(self, texto: str) -> str:
+    def responder(self, texto: str, al_frase=None, sin_nombre: bool = False) -> str:
+        """La respuesta de Claude. Con al_frase, cada frase se entrega apenas está lista (para
+        decirla en voz alta mientras Claude sigue escribiendo). sin_nombre: se oyó sin que
+        dijeran el nombre del robot (puede ser una conversación de fondo)."""
         with self._candado:
             ahora = time.monotonic()
             if self.historial and ahora - self._ultima > self.olvidar_tras_s:
@@ -281,11 +319,14 @@ class Cerebro:
                 self.registro(f"  (pregunta sencilla: la responde {MODELOS[self.modelo_conversacion].nombre})")
             if self.conversacion is not None:
                 self.conversacion.registrar(texto)
-            self.historial.append({"role": "user", "content": f"[{ahora_legible()}] {texto}"})
+            marca = (" (Oído sin tu nombre: si claramente no te lo dicen a ti, responde solo "
+                     f"{IGNORAR}.)" if sin_nombre else "")
+            self.historial.append({"role": "user",
+                                   "content": f"[{ahora_legible()}]{marca} {texto}"})
             self._turno = {"usd": 0.0, "llamadas": 0, "leidos": 0, "de_cache": 0, "escritos": 0,
                            "busquedas": 0}
             try:
-                respuesta = self._pensar()
+                respuesta = self._pensar(al_frase)
                 aviso = self.gasto.aviso() if self.gasto is not None else None
                 return f"{respuesta} {aviso}" if aviso else respuesta
             except Exception:
@@ -350,7 +391,21 @@ class Cerebro:
             linea += f" · hoy: ${dia['usd']:.2f} en {dia['respuestas']} respuestas"
         self.registro(linea)
 
-    def _pensar(self) -> str:
+    def _llamar(self, al_frase, **pedido):
+        """Una llamada a Claude. Con al_frase, en vivo: suelta cada frase apenas termina."""
+        mensajes = self.cliente.beta.messages
+        if al_frase is None or not hasattr(mensajes, "stream"):
+            return mensajes.create(**pedido)
+        pendiente = ""
+        with mensajes.stream(**pedido) as flujo:
+            for pedazo in flujo.text_stream:
+                pendiente = soltar_frases(pendiente + pedazo, al_frase)
+            r = flujo.get_final_message()
+        if pendiente.strip():
+            al_frase(pendiente.strip())
+        return r
+
+    def _pensar(self, al_frase=None) -> str:
         dicho: list[str] = []  # texto de una respuesta que llegó en partes (pause_turn)
         extra = {}
         modelo = self.modelo_conversacion if self.modelo_conversacion in MODELOS else self.modelo
@@ -359,7 +414,8 @@ class Cerebro:
             # si el modelo se niega, otro modelo lo reintenta (Haiku no lo admite)
             extra = {"betas": BETAS, "fallbacks": "default"}
         for _ in range(MAX_VUELTAS):
-            r = self.cliente.beta.messages.create(
+            r = self._llamar(
+                al_frase,
                 model=modelo,
                 max_tokens=8000,
                 system=self._sistema_actual,
