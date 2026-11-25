@@ -313,7 +313,8 @@ los modelos de caras. La cámara va cerca del piso: en las estatuas ponlo donde 
 ### Juegos en la pantalla de los ojos
 
 El botón del control (arriba, junto al engranaje) abre el menú; también por voz:
-"juguemos triqui", "…ahorcado", "…piedra, papel o tijera", "…memoria", "…atrapa la abeja".
+"juguemos triqui", "…ahorcado", "…piedra, papel o tijera", "…memoria", "…atrapa la abeja",
+"…Simón de colores".
 Se juegan tocando el iPhone, y el robot comenta, pone caras y pita al terminar.
 
 | Juego | Cómo es |
@@ -323,6 +324,7 @@ Se juegan tocando el iPhone, y el robot comenta, pone caras y pita al terminar.
 | Piedra, papel o tijera | Al mejor de 5 (el primero en llegar a 3). A veces el robot juega contra tu mano favorita |
 | Memoria | 8 parejas de dibujos; cuenta los intentos |
 | Atrapa la abeja | 20 segundos tocando una abeja que va cada vez más rápido; guarda tu récord |
+| Simón de colores | El robot prende una secuencia de colores con su nota; tú la repites. Cada ronda, un color más y un poco más rápido; guarda tu récord |
 
 "Salir" vuelve a la cara; "ya no juguemos" también la cierra (el "¡para!" no: ese es para
 los motores). La página le cuenta al PC cómo va cada juego por `POST /juego`.

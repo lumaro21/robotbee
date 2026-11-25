@@ -111,7 +111,7 @@ ORDENES_DE_MOVERSE = ("explorar", "volver", "ir", "buscar", "seguir")
 _JUGAR = re.compile(r"^(?:juguemos|jugamos|vamos a jugar|quiero jugar|juega|juegas|podemos jugar|"
                     r"(?:quieres|te gustaria) jugar)\s+(?:al\s+|a\s+)?(?:las?\s+|el\s+|los\s+)?"
                     r"(?P<juego>escondidas|escondite|esconderse|estatuas|estatua|congelados|"
-                    r"congelado|simon dice|simon|baile|triqui|tres en raya|tres en linea|"
+                    r"congelado|simon de colores|los colores|colores|simon dice|simon|baile|triqui|tres en raya|tres en linea|"
                     r"tic tac toe|gato|ahorcado|ahorcados|piedra papel (?:o |y )?tijeras?|"
                     r"memoria|parejas|atrapa la abeja|la abeja|abeja)$")
 _BAILAR = re.compile(r"^(?:baila|bailate algo|ponte a bailar|a bailar|haz un baile|bailemos)$")
@@ -124,7 +124,8 @@ JUEGO_DE = {"escondidas": "escondidas", "escondite": "escondidas", "esconderse":
             "triqui": "triqui", "tres en raya": "triqui", "tres en linea": "triqui",
             "tic tac toe": "triqui", "gato": "triqui", "ahorcado": "ahorcado",
             "ahorcados": "ahorcado", "memoria": "memoria", "parejas": "memoria",
-            "atrapa la abeja": "abeja", "la abeja": "abeja", "abeja": "abeja"}
+            "atrapa la abeja": "abeja", "la abeja": "abeja", "abeja": "abeja",
+            "simon de colores": "colores", "los colores": "colores", "colores": "colores"}
 
 
 def extraer_velocidad(t: str) -> tuple[str, int | None]:

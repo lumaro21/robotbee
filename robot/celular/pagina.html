@@ -484,6 +484,23 @@
   #abeja.pum { transform: scale(1.3); }
   #tiempo { width: 100%; height: 8px; border-radius: 4px; background: #1b2630; overflow: hidden; }
   #tiempo div { height: 100%; width: 100%; background: #ffd166; transition: width .2s linear; }
+  /* Simón de colores */
+  #colores {
+    --lado: min(84vw, calc(100dvh - 190px)); width: var(--lado); height: var(--lado);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  .boton-color {
+    border: 0; border-radius: 22px; padding: 0; opacity: .35; filter: saturate(.7);
+    transition: opacity .08s ease, transform .08s ease, box-shadow .08s ease;
+  }
+  .boton-color:nth-child(1) { background: #2ecc71; border-top-left-radius: 50%; }
+  .boton-color:nth-child(2) { background: #ff5a5f; border-top-right-radius: 50%; }
+  .boton-color:nth-child(3) { background: #ffd166; border-bottom-left-radius: 50%; }
+  .boton-color:nth-child(4) { background: #4d9bff; border-bottom-right-radius: 50%; }
+  .boton-color.prendido { opacity: 1; filter: none; transform: scale(.97);
+                          box-shadow: 0 0 6vmin rgba(255, 255, 255, .35); }
+  #colores.esperando .boton-color { pointer-events: none; }
+  @media (orientation: landscape) { #juegos #colores { --lado: min(60vw, calc(100dvh - 112px)); } }
   #cuenta {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     font-size: 22vmin; font-weight: 800; color: #fff; pointer-events: none;
@@ -1347,6 +1364,7 @@ const JUEGOS = {
   ppt: { nombre: 'Piedra, papel o tijera', icono: '✊', desc: 'El primero que llegue a 3', iniciar: iniciarPPT },
   memoria: { nombre: 'Memoria', icono: '🃏', desc: 'Encuentra las 8 parejas', iniciar: iniciarMemoria },
   abeja: { nombre: 'Atrapa la abeja', icono: '🐝', desc: '20 segundos de reflejos', iniciar: iniciarAbeja },
+  colores: { nombre: 'Simón de colores', icono: '🟢', desc: 'Repite la secuencia de luces', iniciar: iniciarColores },
 };
 const juego = { actual: null, pantallaId: (CONFIG.pantalla || {}).id || 0, timers: [],
                 marcador: { tu: 0, yo: 0 }, miniOjos: null };
@@ -1748,6 +1766,108 @@ function iniciarMemoria() {
   }
   pintar();
   avisarJuego({ juego: 'memoria', evento: 'empezar' });
+}
+
+// ---------------------------------------------------------------- Simón de colores
+// El robot muestra una secuencia de luces (con su nota); tú la repites. Cada ronda, una más.
+const NOTAS_COLORES = [329.63, 440, 554.37, 659.25];  // verde, rojo, amarillo, azul
+let sonidoJuegos = null;
+
+function tono(frecuencia, ms) {
+  try {
+    if (!sonidoJuegos) sonidoJuegos = new (window.AudioContext || window.webkitAudioContext)();
+    if (sonidoJuegos.state !== 'running') sonidoJuegos.resume();
+    const o = sonidoJuegos.createOscillator(), g = sonidoJuegos.createGain();
+    const t = sonidoJuegos.currentTime;
+    o.type = 'triangle';
+    o.frequency.value = frecuencia;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    o.connect(g).connect(sonidoJuegos.destination);
+    o.start(t);
+    o.stop(t + ms / 1000 + 0.05);
+  } catch (e) { /* sin sonido: igual se ve la luz */ }
+}
+
+function leerRecordColores() {
+  try { return Number(localStorage.getItem('robot-record-colores')) || 0; } catch (e) { return 0; }
+}
+
+function iniciarColores() {
+  const record = leerRecordColores();
+  const secuencia = [];
+  let paso = 0, fin = false;
+  zona.innerHTML = '<div class="j-estado" id="j-estado">Toca «Empezar» y fíjate bien</div>'
+                 + '<div id="colores" class="esperando"></div>';
+  const tablero = $('#colores');
+  const botones = ['verde', 'rojo', 'amarillo', 'azul'].map((nombre, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'boton-color';
+    b.setAttribute('aria-label', nombre);
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); tocar(i); });
+    tablero.appendChild(b);
+    return b;
+  });
+  const pintar = () => ponerMarcador('Nivel ' + secuencia.length + (record ? ' · récord ' + record : ''));
+  function prender(i, ms) {
+    botones[i].classList.add('prendido');
+    tono(NOTAS_COLORES[i], ms);
+    despues(ms, () => botones[i].classList.remove('prendido'));
+  }
+  function mostrar() {  // el robot muestra la secuencia, cada vez un poco más rápido
+    tablero.classList.add('esperando');
+    pensandoMini(true);
+    $('#j-estado').textContent = 'Mira y escucha…';
+    const luz = Math.max(230, 480 - secuencia.length * 18), pausa = Math.max(110, luz * 0.45);
+    secuencia.forEach((c, k) => despues(600 + k * (luz + pausa), () => prender(c, luz)));
+    despues(600 + secuencia.length * (luz + pausa), () => {
+      pensandoMini(false);
+      tablero.classList.remove('esperando');
+      paso = 0;
+      $('#j-estado').textContent = '¡Tu turno! Repite ' + (secuencia.length === 1 ? 'el color' : 'los ' + secuencia.length + ' colores');
+    });
+  }
+  function nuevaRonda() {
+    secuencia.push(Math.floor(Math.random() * 4));
+    pintar();
+    mostrar();
+  }
+  function tocar(i) {
+    if (fin || tablero.classList.contains('esperando') || !secuencia.length) return;
+    prender(i, 220);
+    if (i !== secuencia[paso]) {
+      fin = true;
+      tablero.classList.add('esperando');
+      tono(110, 600);
+      const nivel = secuencia.length - 1;  // las rondas que completó
+      const nuevo = nivel > record;
+      if (nuevo) { try { localStorage.setItem('robot-record-colores', String(nivel)); } catch (e) { /* sin guardar */ } }
+      botones[secuencia[paso]].classList.add('prendido');  // cuál era
+      ponerMarcador('Nivel ' + nivel + ' · récord ' + Math.max(nivel, record));
+      terminarJuego((nuevo && record ? '¡Nuevo récord! ' : '¡Uy! ') + 'Llegaste al nivel ' + nivel,
+                    { resultado: 'gane', puntos: nivel, record: nuevo && record > 0 });
+      return;
+    }
+    paso++;
+    if (paso === secuencia.length) {
+      tablero.classList.add('esperando');
+      $('#j-estado').textContent = '¡Bien! 👏';
+      despues(700, nuevaRonda);
+    }
+  }
+  const empezar = document.createElement('div');
+  empezar.className = 'j-botones';
+  empezar.innerHTML = '<button type="button" class="j-boton">Empezar</button>';
+  empezar.firstChild.addEventListener('click', () => {
+    tono(0.01, 10);  // iOS: el sonido se desbloquea dentro de un toque
+    empezar.remove();
+    nuevaRonda();
+  });
+  zona.appendChild(empezar);
+  pintar();
+  avisarJuego({ juego: 'colores', evento: 'empezar' });
 }
 
 // ---------------------------------------------------------------- Atrapa la abeja
