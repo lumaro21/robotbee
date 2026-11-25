@@ -169,6 +169,7 @@ class Buscador(Explorador):
             self._siguiente = None
 
     _siguiente: str | None = None
+    frases_juego: dict | None = None  # las pone robot.juegos durante las escondidas
 
     def estado(self) -> dict:
         e = super().estado()
@@ -187,6 +188,8 @@ class Buscador(Explorador):
             return "Te perdí de vista." if "perdí" in motivo else f"Dejo de seguirte: {motivo}."
         if not self.buscando:
             return super()._frase_final(motivo)
+        if self.frases_juego:  # escondidas (robot.juegos): otra forma de celebrar
+            return self.frases_juego["encontrado" if self.encontrado else "perdido"]
         if self.encontrado:
             return ("¡Encontré a alguien! Hola." if self.encontrado == "alguien"
                     else f"¡Te encontré, {self.encontrado}!")

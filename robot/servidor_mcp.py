@@ -50,7 +50,7 @@ Cómo trabajar:
 def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=None,
                    conversacion=None, musica=None, whatsapp=None, recordatorios=None,
                    memoria=None, fotos=None, vigia=None, caras=None,
-                   explorador=None) -> MCPServer:
+                   explorador=None, juegos=None) -> MCPServer:
     from robot.conversacion import Conversacion
     from robot.fotos import Fotos
     servidor = MCPServer(name="robot",
@@ -166,6 +166,22 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
             gastar créditos; se detiene con detener() o explorar(false). Responde enseguida
             con el estado; al encontrarla (o rendirse) el robot lo dice en voz alta solo."""
             return await en_hilo(explorador.buscar, nombre or None, velocidad)
+
+    if juegos is not None:
+        @servidor.tool()
+        async def jugar(juego: Literal["escondidas", "estatuas", "simon", "baile", "terminar"]) -> str:
+            """Juegos con el cuerpo, que maneja el PC sin gastar créditos: escondidas (cuenta
+            hasta 20 y busca a alguien con la cámara), estatuas (música; cuando para, mira si
+            alguien se mueve), simon (Simón dice: obedece órdenes solo si empiezan con «Simón
+            dice»), baile. "terminar" acaba el que haya. Devuelve lo que el robot ya está diciendo
+            al empezar: no lo repitas. Los juegos de palabras (adivinanzas, trivia...) los
+            juegas tú en la conversación, sin esta herramienta."""
+            if juego == "terminar":
+                return "Juego terminado." if await en_hilo(juegos.detener) else "No había juego."
+            dicho = await en_hilo(juegos.jugar, juego)
+            if celular is not None:
+                celular.decir(dicho)
+            return f"Empezó {juego}; ya dije: «{dicho}»"
 
     @servidor.tool(structured_output=True)
     async def posicion() -> dict[str, Any]:

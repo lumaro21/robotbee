@@ -291,6 +291,25 @@ Para probarlo sin la voz:
 .venv\Scripts\python.exe -m robot.cli --cuerpo simulado explorar --pasos 60
 ```
 
+## Juegos
+
+Los juegos con el cuerpo los maneja el PC (`robot/juegos.py`), sin gastar créditos.
+"¡Para!" o "ya no juguemos" terminan cualquiera.
+
+| Di… | Qué pasa |
+|---|---|
+| "juguemos a las escondidas" | Cara dormida, cuenta hasta veinte y sale a buscar una cara. "¡Te encontré! ¡Gané!" o "¡Me rindo! ¡Ganaste!" |
+| "juguemos a las estatuas" (o "congelados") | Pone música 6–12 s; al pararla grita "¡Estatuas!" y mira 4 s con la cámara si alguien se mueve. 5 rondas, y dice cuántas veces los pilló |
+| "juguemos Simón dice" | Obedece solo si empiezas con "Simón dice": gira (a la izquierda), avanza, retrocede, da una vuelta, baila, pita, saluda, pon cara feliz/triste/sorprendido… Sin "Simón dice" se burla. Se acaba solo tras 10 min sin órdenes |
+| "baila" | Un baile corto con giros, pitidos y caras |
+
+Los juegos de palabras los lleva Claude en la conversación: "juguemos adivinanzas",
+"veinte preguntas", "una trivia", "un trabalenguas", "veo veo" (con la cámara) o "inventemos
+un cuento". Claude también puede empezar los del cuerpo con la herramienta `jugar`.
+
+Para las escondidas y las estatuas hace falta la cámara del iPhone; las escondidas, además,
+los modelos de caras. La cámara va cerca del piso: en las estatuas ponlo donde vea a todos.
+
 ## Configuración y datos privados
 
 - Copia `robot.ejemplo.toml` como `robot.toml` y ajústalo (IP del EV3, tu WhatsApp para el
