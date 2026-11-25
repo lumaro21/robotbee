@@ -38,6 +38,11 @@ class Vigia:
         self._ultimo_reconocer = 0.0
         self._ultimos_nombres: list | None = None  # lo último que reconoció (para los avisos)
         self._saludados: dict[str, float] = {}
+        # A quién vio y cuándo (los que no conoce cuentan como "alguien"): para saber con
+        # quién habla, entregar mensajes y no aburrirse solo en una pieza vacía.
+        self.vistos: dict[str, float] = {}
+        self.al_reconocer = None  # función(nombres conocidos): en cada foto que reconoce
+        self.saludo_personal = None  # función(nombres) -> los que saludó a su manera
         self._avisos: list[float] = []
         self._aviso_sin_camara = False
         self._avisando = threading.Lock()
@@ -88,7 +93,12 @@ class Vigia:
             self._ultimo_reconocer = ahora
             nombres = [c["nombre"] for c in self.caras.reconocer(jpeg)]
             self._ultimos_nombres = nombres
-            self._saludar([n for n in nombres if n], ahora)
+            for n in nombres:
+                self.vistos[n or "alguien"] = ahora
+            conocidos = [n for n in nombres if n]
+            self._saludar(conocidos, ahora)
+            if conocidos and self.al_reconocer is not None:
+                self.al_reconocer(conocidos)
         elif ahora - self._ultimo_reconocer <= 2 * CADA_S_RECONOCER:
             nombres = self._ultimos_nombres  # lo de hace un momento sirve para el aviso
         if self.vigilando:
@@ -107,7 +117,21 @@ class Vigia:
             self._saludados[n] = ahora
         self.registro(f"Reconocí a {', '.join(nuevos)}: saludo.")
         self.sonreir()
-        self.decir(frases.saludo(nuevos))
+        if self.saludo_personal is not None:
+            ya = set(self.saludo_personal(nuevos) or ())  # a quien tiene algo pendiente
+            nuevos = [n for n in nuevos if n not in ya]
+        if nuevos:
+            self.decir(frases.saludo(nuevos))
+
+    def quien_esta(self, segundos: float = 120) -> list[str]:
+        """Las caras conocidas que vio hace poco (la más reciente primero)."""
+        ahora = self._reloj()
+        recientes = [(t, n) for n, t in self.vistos.items() if n != "alguien" and ahora - t <= segundos]
+        return [n for _, n in sorted(recientes, reverse=True)]
+
+    def alguien_cerca(self, segundos: float) -> bool:
+        ahora = self._reloj()
+        return any(ahora - t <= segundos for t in self.vistos.values())
 
     def _avisar_movimiento(self, jpeg: bytes, nombres: list | None, ahora: float) -> None:
         self._avisos = [t for t in self._avisos if ahora - t < 3600]

@@ -174,3 +174,20 @@ saludar = true
 horas_entre_saludos = 3
 # Qué tan parecida debe ser una cara para reconocerla (más alto = más estricto)
 umbral = 0.40
+
+[vida]
+# Si nadie le habla en este rato (minutos), mira alrededor, suspira o propone un juego.
+# Solo de día y si la cámara vio a alguien hace poco. 0 = nunca.
+aburrirse_min = 25
+desde_hora = 8
+hasta_hora = 21
+# Aplausos: baila un poquito. Golpe fuerte: se sorprende (lo oye el micrófono del iPhone).
+reaccionar_sonidos = true
+espera_sonidos_s = 60
+
+[compras]
+# A este WhatsApp llega la lista de compras ("mándame la lista"). Vacío = el de [vigilante].
+telefono = ""
+
+[karaoke]
+minutos = 8  # cuánto bailan los ojos con la música («karaoke de …»)

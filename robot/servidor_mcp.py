@@ -50,7 +50,8 @@ Cómo trabajar:
 def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=None,
                    conversacion=None, musica=None, whatsapp=None, recordatorios=None,
                    memoria=None, fotos=None, vigia=None, caras=None,
-                   explorador=None, juegos=None) -> MCPServer:
+                   explorador=None, juegos=None, personas=None, compras=None,
+                   concurso=None) -> MCPServer:
     from robot.conversacion import Conversacion
     from robot.fotos import Fotos
     servidor = MCPServer(name="robot",
@@ -73,6 +74,15 @@ def crear_servidor(cuerpo: Cuerpo, nombre: str = "Robot", celular=None, google=N
     if memoria is not None:
         from robot.memoria import agregar_herramientas_memoria
         agregar_herramientas_memoria(servidor, memoria)
+    if personas is not None:
+        from robot.personas import agregar_herramientas_personas
+        agregar_herramientas_personas(servidor, personas)
+    if compras is not None:
+        from robot.compras import agregar_herramientas_compras
+        agregar_herramientas_compras(servidor, compras)
+    if concurso is not None:
+        from robot.concurso import agregar_herramientas_concurso
+        agregar_herramientas_concurso(servidor, concurso)
 
     async def en_hilo(funcion, *args):
         # El trabajo con el hardware bloquea; así detener() puede llegar a mitad de un movimiento.

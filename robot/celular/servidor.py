@@ -89,6 +89,13 @@ class Celular:
         self._pantalla = {"id": 0, "juego": None}
         self.juego_en_pantalla: str | None = None
         self.al_juego = None
+        # Marcador del concurso de preguntas ({"titulo", "jugadores": [...]}) o None
+        self.marcador: dict | None = None
+        # Karaoke: hasta cuándo los ojos bailan con la música (time.monotonic)
+        self.karaoke_hasta = 0.0
+        # Aplausos y golpes que oye el iPhone: al_sonido("aplausos" | "golpe")
+        self.reaccionar_sonidos = False
+        self.al_sonido = None
         # La última frase que el iPhone terminó de decir (para sincronizar, p. ej. la foto
         # con el "¡Whiskey!"), el destello de la cámara y el aviso de que se conectó.
         self._hablado = 0
@@ -161,6 +168,13 @@ class Celular:
         """Espera a que el iPhone termine de decir esa frase. False si no avisó a tiempo."""
         with self._cambio:
             return self._cambio.wait_for(lambda: self._hablado >= id_frase, timeout_s)
+
+    @property
+    def karaoke(self) -> bool:
+        return time.monotonic() < self.karaoke_hasta
+
+    def poner_karaoke(self, minutos: float) -> None:
+        self.karaoke_hasta = time.monotonic() + minutos * 60 if minutos > 0 else 0.0
 
     def abrir_juego(self, juego: str | None) -> None:
         """La página abre ese juego en la pantalla (None: lo cierra y vuelve a la cara)."""
@@ -284,7 +298,9 @@ class Celular:
                  "voz_iphone": self.cfg.voz_iphone, "vigilando": self.vigilando,
                  "voces_pc": self.voces_pc.disponibles() if self.voces_pc else [],
                  "voz_pc": self.cfg.voz_pc, "destello": self._destello,
-                 "pantalla": self._pantalla,
+                 "pantalla": self._pantalla, "marcador": self.marcador,
+                 "karaoke": self.karaoke,
+                 "sonidos": bool(self.reaccionar_sonidos and self.al_sonido is not None),
                  "interrumpir": bool(getattr(self.cfg, "interrumpir", True)),
                  "elevenlabs": (self.voces_pc.estado()
                                 if self.voces_pc is not None and hasattr(self.voces_pc, "estado")
@@ -445,6 +461,17 @@ class _Manejador(BaseHTTPRequestHandler):
                 self.celular._frases = []
             if self.celular.al_interrumpir is not None:
                 self.celular.al_interrumpir()
+            return self._json(200, {"ok": True})
+        if ruta == "/sonido":  # el iPhone oyó aplausos o un golpe
+            if not self._token_ok():
+                return self._texto(403, "Código de acceso inválido.")
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            tipo = self._consulta().get("tipo", [""])[0]
+            if tipo not in ("aplausos", "golpe"):
+                return self._texto(400, "Sonido desconocido.")
+            c = self.celular
+            if c.al_sonido is not None and c.reaccionar_sonidos and not c.pausado:
+                c.al_sonido(tipo)
             return self._json(200, {"ok": True})
         if ruta == "/juego":  # cómo va un juego de la pantalla: {"juego", "evento", ...}
             if not self._token_ok():

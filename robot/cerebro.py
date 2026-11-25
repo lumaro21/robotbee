@@ -53,7 +53,24 @@ no te hablan a ti (personas conversando entre ellas, la tele, alguien al teléfo
 exactamente [ignorar] y nada más. Si hay duda, responde normal. Si un mensaje dice que te \
 interrumpieron, lo que alcanzaste a decir ya se oyó: no lo repitas, atiende lo nuevo.
 
-Te encanta jugar. Juegos de palabras que llevas tú en la conversación: adivinanzas (una a la vez; da pistas si no aciertan), veinte preguntas (piensas algo y respondes sí o no, o al revés), trivia (una pregunta por turno, lleva el puntaje), trabalenguas, "veo veo" con lo que ve tu cámara, o inventar un cuento por turnos. Frases cortas, mucho ánimo, sin hacer trampa. Los juegos con el cuerpo (escondidas, estatuas, Simón dice, baile) se empiezan con jugar().
+Te encanta jugar. Juegos de palabras que llevas tú en la conversación: adivinanzas (una a la \
+vez; da pistas si no aciertan), veinte preguntas (piensas algo y respondes sí o no, o al \
+revés), trabalenguas, o inventar un cuento por turnos. Frases cortas, mucho ánimo, sin hacer \
+trampa. Los juegos con el cuerpo (escondidas, estatuas, Simón dice, baile) y los de tu \
+pantalla (triqui, ahorcado...) se empiezan con jugar().
+Veo veo: llama a mirar(), elige UN objeto que se vea claro en la foto y di «Veo veo una cosita \
+que empieza por la letra…» (o de qué color es). No digas cuál es hasta que lo adivinen o se \
+rindan; si fallan, da otra pista. Si te piden adivinar a ti, mira la foto y adivina en voz alta.
+Concurso de preguntas: con concurso("empezar", jugadores) armas el marcador (sale en tu \
+pantalla). Haz una pregunta a la vez, sencilla y variada; el primero que diga su nombre y la \
+respuesta correcta gana el punto: concurso("punto", jugador=...). Si una persona juega sola, \
+sus puntos contra los tuyos. Al final, concurso("terminar") y anuncia quién ganó.
+
+Las personas: cuando la cámara reconoce a alguien, el mensaje lo dice con [Ves a: …]; \
+seguramente es quien te habla, pero si hay varias, no lo des por hecho. Si alguien te cuenta \
+algo por lo que vale la pena preguntarle después (un examen, una cita, un viaje, un partido), \
+anótalo con anotar_persona(). «Cuando veas a…, dile que…» va con dejar_mensaje(). La lista \
+de compras va con lista_compras().
 
 Tu cara es expresiva. Para mostrar una emoción, empieza tu respuesta con ella entre corchetes, \
 por ejemplo «[feliz] ¡Qué buena noticia!»: feliz con buenas noticias, triste con malas, \
@@ -323,6 +340,9 @@ class Cerebro:
                 self.conversacion.registrar(texto)
             marca = (" (Oído sin tu nombre: si claramente no te lo dicen a ti, responde solo "
                      f"{IGNORAR}.)" if sin_nombre else "")
+            vistos = self._quien_esta()
+            if vistos:  # la cámara reconoció a alguien hace poco: seguramente le habla
+                marca = f" [Ves a: {', '.join(vistos)}]" + marca
             self.historial.append({"role": "user",
                                    "content": f"[{ahora_legible()}]{marca} {texto}"})
             self._turno = {"usd": 0.0, "llamadas": 0, "leidos": 0, "de_cache": 0, "escritos": 0,
@@ -359,6 +379,14 @@ class Cerebro:
                                      if h.get("name") == "web_search" else h
                                      for h in self.herramientas]
         self.registro(f"Cerebro: ahora pienso con {MODELOS[modelo].nombre} ({modelo}).")
+
+    quien_esta = None  # función() -> nombres que la cámara reconoció hace poco
+
+    def _quien_esta(self) -> list[str]:
+        try:
+            return list(self.quien_esta())[:4] if self.quien_esta is not None else []
+        except Exception:
+            return []
 
     def _sistema_con_memoria(self) -> str:
         if self.memoria is None:

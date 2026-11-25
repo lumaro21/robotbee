@@ -114,6 +114,8 @@ _JUGAR = re.compile(r"^(?:juguemos|jugamos|vamos a jugar|quiero jugar|juega|jueg
                     r"congelado|simon de colores|los colores|colores|simon dice|simon|baile|triqui|tres en raya|tres en linea|"
                     r"tic tac toe|gato|ahorcado|ahorcados|piedra papel (?:o |y )?tijeras?|"
                     r"memoria|parejas|atrapa la abeja|la abeja|abeja)$")
+_KARAOKE = re.compile(r"^(?:pon\s+|ponme\s+|hagamos\s+)?(?:un\s+|el\s+)?karaoke(?:\s+(?:de|con))?\s+(?P<que>.+)$"
+                      r"|^(?:cantemos|quiero cantar|vamos a cantar)\s+(?P<que2>.+)$")
 _BAILAR = re.compile(r"^(?:baila|bailate algo|ponte a bailar|a bailar|haz un baile|bailemos)$")
 _DEJAR_JUGAR = re.compile(r"^(?:ya no juguemos|ya no quiero jugar|no juguemos mas|se acabo el juego|"
                           r"termina el juego|terminemos el juego|deja de jugar|fin del juego|"
@@ -180,6 +182,9 @@ def interpretar(texto: str) -> tuple[str, object] | None:
         return "jugar", "baile"
     if _DEJAR_JUGAR.match(t):
         return "dejar_jugar", None
+    m = _KARAOKE.match(t)
+    if m:
+        return "karaoke", (m.group("que") or m.group("que2")).strip()
     m = _VEL_CAMBIO.match(t)
     if m:
         return "velocidad", ("+" if m.group("dir") in ("rapido", "deprisa", "aprisa") else "-", None)
@@ -262,8 +267,12 @@ def fecha_hablada(ahora: datetime) -> str:
 
 class ComandosLocales:
     def __init__(self, musica=None, volumen=None, reloj=datetime.now, explorador=None,
-                 cerebro=None, guardar_modelo=None, guardar_limite=None, juegos=None) -> None:
+                 cerebro=None, guardar_modelo=None, guardar_limite=None, juegos=None,
+                 compras=None, celular=None, minutos_karaoke: float = 8.0) -> None:
         self.musica = musica
+        self.compras = compras  # robot.compras.Compras: la lista de compras
+        self.celular = celular  # para el karaoke: los ojos bailan con la música
+        self.minutos_karaoke = minutos_karaoke
         self.juegos = juegos  # robot.juegos.Juegos
         self.explorador = explorador  # robot.explorar.Explorador
         self.cerebro = cerebro  # robot.cerebro.Cerebro: para cambiarle el modelo
@@ -276,6 +285,10 @@ class ComandosLocales:
 
     def atender(self, texto: str) -> str | None:
         """La respuesta para decir en voz alta, o None si este pedido es para Claude."""
+        if self.compras is not None:
+            respuesta = self.compras.atender(texto)
+            if respuesta is not None:
+                return respuesta
         if self.juegos is not None and self.juegos.simon_activo:
             respuesta = self.juegos.simon(texto)  # en Simón dice, las órdenes son del juego
             if respuesta is not None:
@@ -291,7 +304,7 @@ class ComandosLocales:
         self._velocidad = velocidad
         if accion == "velocidad":
             return self._cambiar_velocidad(dato)
-        if accion in ("musica", "controlar", "volumen") and self.musica is None:
+        if accion in ("musica", "controlar", "volumen", "karaoke") and self.musica is None:
             return None
         if accion in ("explorar", "dejar_explorar", "volver", "ir", "olvidar_mapa") \
                 and self.explorador is None:
@@ -380,6 +393,12 @@ class ComandosLocales:
                 return fecha_hablada(self._reloj())
             if accion in FRASES_LOCALES:
                 return frases._elegir(accion, FRASES_LOCALES[accion])
+            if accion == "karaoke":
+                r = self.musica.poner(f"{dato} karaoke con letra")
+                if self.celular is not None and hasattr(self.celular, "poner_karaoke"):
+                    self.celular.poner_karaoke(self.minutos_karaoke)
+                return (f"¡A cantar! Pongo {dato} en karaoke. Mira la letra en la pantalla del PC, "
+                        "y dime «para» cuando quieras terminar.")
             if accion == "musica":
                 r = self.musica.poner(dato)
                 return f"Pongo {r.get('sonando', dato)}" + (f", de {r['canal']}." if r.get("canal") else ".")
@@ -387,6 +406,8 @@ class ComandosLocales:
                 if self.musica.actual is None:
                     return "No hay música sonando."
                 self.musica.controlar(dato)
+                if dato == "pausar" and self.celular is not None and hasattr(self.celular, "poner_karaoke"):
+                    self.celular.poner_karaoke(0)
                 return {"pausar": "Listo, en pausa.", "seguir": "¡Sigue la música!",
                         "siguiente": "¡La siguiente!", "anterior": "Vuelvo a la anterior."}[dato]
             if accion == "volumen":
