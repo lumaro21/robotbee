@@ -93,6 +93,8 @@ class Celular:
         self.marcador: dict | None = None
         # Karaoke: hasta cuándo los ojos bailan con la música (time.monotonic)
         self.karaoke_hasta = 0.0
+        # Bailando: el iPhone pone una melodía animada y salen notas musicales en la cara
+        self.bailando = False
         # Aplausos y golpes que oye el iPhone: al_sonido("aplausos" | "golpe")
         self.reaccionar_sonidos = False
         self.al_sonido = None
@@ -175,6 +177,9 @@ class Celular:
 
     def poner_karaoke(self, minutos: float) -> None:
         self.karaoke_hasta = time.monotonic() + minutos * 60 if minutos > 0 else 0.0
+
+    def poner_baile(self, si: bool) -> None:
+        self.bailando = bool(si)
 
     def abrir_juego(self, juego: str | None) -> None:
         """La página abre ese juego en la pantalla (None: lo cierra y vuelve a la cara)."""
@@ -299,7 +304,7 @@ class Celular:
                  "voces_pc": self.voces_pc.disponibles() if self.voces_pc else [],
                  "voz_pc": self.cfg.voz_pc, "destello": self._destello,
                  "pantalla": self._pantalla, "marcador": self.marcador,
-                 "karaoke": self.karaoke,
+                 "karaoke": self.karaoke, "baile": self.bailando,
                  "sonidos": bool(self.reaccionar_sonidos and self.al_sonido is not None),
                  "interrumpir": bool(getattr(self.cfg, "interrumpir", True)),
                  "elevenlabs": (self.voces_pc.estado()

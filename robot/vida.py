@@ -135,13 +135,22 @@ class Vida:
                 return "susto"
             self._expresar("feliz")
             self.decir(self.azar.choice(GRACIAS_APLAUSO))
-            if not self.ocupado():  # bailecito (si no está andando por la casa)
-                for nota, grados in ((659, 25), (784, -50), (988, 25)):
-                    try:
+            if not self.ocupado():  # bailecito (si no está andando por la casa), sin narrarlo
+                try:
+                    self.cuerpo.callado = True
+                except Exception:
+                    pass
+                try:
+                    for nota, grados in ((659, 25), (784, -50), (988, 25)):
                         self.cuerpo.pitar(nota, 120)
                         self.cuerpo.girar(grados, 60)
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        self.cuerpo.callado = False
                     except Exception:
-                        break
+                        pass
             self._despues(4, lambda: self._expresar("neutral"))
             return "baile"
         finally:

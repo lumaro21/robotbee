@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qsl, urlsplit
 
-VERSION = "6"  # súbela al cambiar este archivo: así el PC sabe que debe reinstalarlo
+VERSION = "7"  # súbela al cambiar este archivo: así el PC sabe que debe reinstalarlo
 RAMPA_MS = 200  # aceleración y frenado suaves
 # Con menos voltaje, el tirón de los motores apaga el EV3 de golpe y puede dañar la tarjeta SD.
 # (Este EV3 se apagó al arrancar los motores con 6,8 V en reposo.)
@@ -277,6 +277,89 @@ class Hardware(object):
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             pass
+
+
+# ----------------------------------------------------------------------------- melodía
+
+class Melodia(object):
+    """Toca una melodía por la bocina del EV3 (en bucle, si se pide) mientras hace otras
+    cosas, por ejemplo bailar. Cada vuelta es UN solo comando "beep" con todas las notas
+    encadenadas: así suena pareja aunque el WiFi tenga retrasos."""
+
+    MAX_NOTAS = 200
+
+    def __init__(self, ejecutar=None):
+        # ejecutar(argumentos) -> proceso con .wait() y .kill() (las pruebas ponen uno falso)
+        self._ejecutar = ejecutar or (lambda args: subprocess.Popen(
+            args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        self._candado = threading.Lock()
+        self._parar = threading.Event()
+        self._proceso = None
+        self._hilo = None
+
+    @staticmethod
+    def argumentos(notas):
+        """[[frecuencia, ms], ...] (frecuencia 0 = silencio) -> argumentos de "beep"."""
+        args, espera_inicial = ["beep"], 0
+        for frecuencia, ms in notas:
+            frecuencia, ms = int(frecuencia), max(10, min(3000, int(ms)))
+            if frecuencia <= 0:  # silencio: se alarga la pausa de la nota anterior
+                if len(args) > 1:
+                    args[-1] = str(int(args[-1]) + ms)
+                else:
+                    espera_inicial += ms
+                continue
+            if len(args) > 1:
+                args.append("-n")
+            sonido = max(10, int(ms * 0.88))
+            args += ["-f", str(max(100, min(10000, frecuencia))), "-l", str(sonido),
+                     "-D", str(ms - sonido)]
+        return args, espera_inicial
+
+    def tocar(self, notas, repetir=True):
+        notas = list(notas)[:self.MAX_NOTAS]
+        args, espera = self.argumentos(notas)
+        self.parar()
+        if len(args) == 1:
+            return False
+        self._parar.clear()
+
+        def bucle():
+            while not self._parar.is_set():
+                if espera and self._parar.wait(espera / 1000.0):
+                    return
+                with self._candado:
+                    if self._parar.is_set():
+                        return
+                    try:
+                        self._proceso = self._ejecutar(args)
+                    except OSError:
+                        return
+                self._proceso.wait()
+                if not repetir:
+                    return
+
+        self._hilo = threading.Thread(target=bucle, name="melodia")
+        self._hilo.daemon = True
+        self._hilo.start()
+        return True
+
+    def parar(self):
+        self._parar.set()
+        with self._candado:
+            if self._proceso is not None:
+                try:
+                    self._proceso.kill()
+                except OSError:
+                    pass
+                self._proceso = None
+        hilo = self._hilo
+        if hilo is not None and hilo is not threading.current_thread():
+            hilo.join(2)
+
+    @property
+    def sonando(self):
+        return self._hilo is not None and self._hilo.is_alive()
 
 
 # ----------------------------------------------------------------------------- voz
@@ -569,10 +652,11 @@ class _Servidor(ThreadingMixIn, HTTPServer):
         pass
 
 
-def crear_manejador(cuerpo, codigo, voz=None, pantalla=None):
+def crear_manejador(cuerpo, codigo, voz=None, pantalla=None, melodia=None):
     hw = cuerpo.hw
     voz = voz or Voz()
     pantalla = pantalla or Pantalla()
+    melodia = melodia or Melodia()
 
     class Manejador(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"  # conexiones persistentes: un solo saludo TLS
@@ -682,7 +766,18 @@ def crear_manejador(cuerpo, codigo, voz=None, pantalla=None):
                 return {"ok": True}
             if metodo == "POST" and ruta == "/detener":
                 cuerpo.detener()
+                melodia.parar()  # "¡para!" también calla la música
                 return {"ok": True}
+            if metodo == "POST" and ruta == "/melodia":
+                if datos.get("detener"):
+                    melodia.parar()
+                    return {"ok": True, "sonando": False}
+                notas = datos["notas"]
+                if not isinstance(notas, list):
+                    raise ValueError("notas debe ser una lista de [frecuencia, ms]")
+                sonando = melodia.tocar([(n[0], n[1]) for n in notas],
+                                        bool(datos.get("repetir", True)))
+                return {"ok": True, "sonando": sonando}
             if metodo == "POST" and ruta == "/pitar":
                 hw.pitar(datos.get("frecuencia", 880), datos.get("ms", 200))
                 return {"ok": True}
@@ -701,8 +796,8 @@ def crear_manejador(cuerpo, codigo, voz=None, pantalla=None):
 
 
 def crear_servidor(cuerpo, codigo, puerto, cert=None, clave=None, host="0.0.0.0", voz=None,
-                   pantalla=None):
-    servidor = _Servidor((host, puerto), crear_manejador(cuerpo, codigo, voz, pantalla))
+                   pantalla=None, melodia=None):
+    servidor = _Servidor((host, puerto), crear_manejador(cuerpo, codigo, voz, pantalla, melodia))
     if cert:
         # PROTOCOL_TLS_SERVER no existe en Python 3.5; ahí se usa el nombre antiguo.
         contexto = ssl.SSLContext(getattr(ssl, "PROTOCOL_TLS_SERVER", ssl.PROTOCOL_SSLv23))

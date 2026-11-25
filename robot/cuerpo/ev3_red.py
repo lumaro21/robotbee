@@ -374,6 +374,54 @@ class CuerpoEV3Red(Cuerpo):
         self._pedir("POST", "/pitar", {"frecuencia": _limitar(frecuencia, 250, 10000),
                                        "ms": _limitar(ms, 10, 3000)})
 
+    def melodia(self, notas: list[tuple[int, int]], repetir: bool = True) -> None:
+        """Toca la melodía por la bocina del EV3 (en bucle) mientras hace otras cosas."""
+        self.parar_melodia()
+        datos = {"notas": [[int(f), int(ms)] for f, ms in notas], "repetir": repetir}
+        try:
+            self._c().pedir("POST", "/melodia", datos, ESPERA_S, True)
+            return
+        except ErrorEV3Red as ex:
+            if ex.estado != 404:
+                raise ErrorRobot(f"El EV3 dijo: {ex}") from ex
+        except ConnectionError:
+            self._pedir("POST", "/melodia", datos)  # el manejo normal de la conexión caída
+            return
+        # El servidor del EV3 es de antes (sin /melodia): el PC le manda nota por nota.
+        self.registro("El EV3 tiene el servidor viejo: la melodía va nota por nota. Para que "
+                      "suene pareja, actualízalo: python -m robot.ev3_red instalar")
+        self._melodia_pc = threading.Event()
+        parar = self._melodia_pc
+
+        def bucle() -> None:
+            while not parar.is_set():
+                for f, ms in notas:
+                    if parar.is_set():
+                        return
+                    if f > 0:
+                        try:
+                            self.pitar(f, int(ms * 0.88))
+                        except ErrorRobot:
+                            parar.set()
+                            return
+                    parar.wait(ms / 1000)
+                if not repetir:
+                    return
+
+        threading.Thread(target=bucle, name="melodia-pc", daemon=True).start()
+
+    def parar_melodia(self) -> None:
+        if self._melodia_pc is not None:
+            self._melodia_pc.set()
+            self._melodia_pc = None
+            return
+        try:
+            self._pedir("POST", "/melodia", {"detener": True}, timeout_s=3)
+        except ErrorRobot:
+            pass  # viejo o caído: no hay nada sonando que parar
+
+    _melodia_pc: threading.Event | None = None
+
     def expresar(self, emocion: str) -> None:
         validar_opcion(emocion, EMOCIONES, "Emoción")
         self._a_pantalla(emocion=emocion)  # los ojos del EV3 imitan a los del iPhone

@@ -301,7 +301,7 @@ Los juegos con el cuerpo los maneja el PC (`robot/juegos.py`), sin gastar crédi
 | "juguemos a las escondidas" | Cara dormida, cuenta hasta veinte y sale a buscar una cara. "¡Te encontré! ¡Gané!" o "¡Me rindo! ¡Ganaste!" |
 | "juguemos a las estatuas" (o "congelados") | Pone música 6–12 s; al pararla grita "¡Estatuas!" y mira 4 s con la cámara si alguien se mueve. 5 rondas, y dice cuántas veces los pilló |
 | "juguemos Simón dice" | Obedece solo si empiezas con "Simón dice": gira (a la izquierda), avanza, retrocede, da una vuelta, baila, pita, saluda, pon cara feliz/triste/sorprendido… Sin "Simón dice" se burla. Se acaba solo tras 10 min sin órdenes |
-| "baila" | Un baile corto con giros, pitidos y caras |
+| "baila" | Baila con giros y caras hasta que le digas "para" (o "ya no bailes"; se cansa a los 5 min). El brick no narra lo que hace: toca una melodía animada por su bocina, y en la cara del iPhone salen notas musicales y los ojos saltan al ritmo (necesita el servidor del EV3 versión 7: `python -m robot.ev3_red instalar`; con uno viejo, el PC le manda nota por nota) |
 
 Los juegos de palabras los lleva Claude en la conversación: "juguemos adivinanzas",
 "veinte preguntas", "una trivia", "un trabalenguas", "veo veo" (con la cámara) o "inventemos

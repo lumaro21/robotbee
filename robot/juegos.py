@@ -27,6 +27,7 @@ NUMEROS = ("uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nu
 RONDAS_ESTATUAS = 5
 SIMON_MINUTOS = 10  # Simón dice se acaba solo si nadie juega en este rato
 MUSICA_ESTATUAS = "música infantil para bailar"
+BAILE_MAX_MIN = 5  # el baile sigue hasta "¡para!"; por si acaso, se acaba solo después de esto
 
 # Simón dice: lo que sabe hacer el robot (texto normalizado -> acción)
 _SIMON = re.compile(r"^(?:simon|si mon|simona)\s*dice\s+(?P<orden>.+)$")
@@ -163,7 +164,7 @@ class Juegos:
         return {"escondidas": "¡Juguemos a las escondidas! Me tapo los ojos y cuento hasta veinte.",
                 "estatuas": "¡Juguemos a las estatuas! Bailen mientras suene la música, y "
                             "cuando pare, ¡quietos como estatuas!",
-                "baile": "¡A bailar!"}[self.juego]
+                "baile": "¡A bailar! Dime «para» cuando quieras que pare."}[self.juego]
 
     def detener(self, pantalla: bool = True) -> bool:
         """Termina el juego que haya (pantalla=False deja abierto el de la pantalla: «¡para!» es
@@ -243,21 +244,57 @@ class Juegos:
         elif accion == "bailar":
             self._pasos_de_baile(3)
 
+    def _con_musica(self, si: bool) -> bool:
+        """Mientras baila: el brick no narra ("Giro 35 grados") sino que toca una melodía
+        animada por su bocina, y en la cara del iPhone salen notas musicales.
+        Devuelve si la melodía quedó sonando en el cuerpo."""
+        from robot.melodias import BAILE
+        self._bailando = si
+        try:
+            self.cuerpo.callado = si
+        except Exception:
+            pass
+        if self.celular is not None and hasattr(self.celular, "poner_baile"):
+            self.celular.poner_baile(si)  # solo lo que se ve: notas y ojos al ritmo
+        try:
+            if si:
+                self.cuerpo.melodia(BAILE, repetir=True)
+            else:
+                self.cuerpo.parar_melodia()
+            self._melodia_ok = si and hasattr(self.cuerpo, "melodia")
+        except Exception as e:
+            self.registro(f"Baile: el cuerpo no pudo tocar la melodía ({e}).")
+            self._melodia_ok = False
+        return self._melodia_ok
+
+    _bailando = False
+    _melodia_ok = False
+
     def _pasos_de_baile(self, compases: int) -> None:
+        """Unos compases de baile. Con la melodía sonando, el brick no pita encima
+        (desafinaría); si no pudo ponerla, pita unas notas sueltas."""
         c = self.cuerpo
         caras = ("feliz", "sorprendido", "amor", "feliz")
         notas = (523, 587, 659, 698, 784, 880)
-        for i in range(compases):
-            if self._parar.is_set():
-                return
-            c.expresar(caras[i % len(caras)])
-            c.pitar(self.azar.choice(notas), 120)
-            c.girar(35, 60)
-            c.girar(-70, 60)
-            c.girar(35, 60)
-            c.pitar(self.azar.choice(notas), 120)
-            c.avanzar(5, 50)
-            c.avanzar(-5, 50)
+        ya_sonaba = self._bailando
+        con_melodia = self._melodia_ok if ya_sonaba else self._con_musica(True)
+        try:
+            for i in range(compases):
+                if self._parar.is_set():
+                    return
+                c.expresar(caras[i % len(caras)])
+                if not con_melodia:
+                    c.pitar(self.azar.choice(notas), 120)
+                c.girar(35, 60)
+                c.girar(-70, 60)
+                c.girar(35, 60)
+                if not con_melodia:
+                    c.pitar(self.azar.choice(notas), 120)
+                c.avanzar(5, 50)
+                c.avanzar(-5, 50)
+        finally:
+            if not ya_sonaba:
+                self._con_musica(False)
 
     # --- Juegos de la pantalla ------------------------------------------------------------
 
@@ -436,10 +473,21 @@ class Juegos:
     # --- Baile ------------------------------------------------------------------------------------
 
     def _baile(self) -> str:
+        """Baila (con melodía y notas en la cara) hasta que le digan "¡para!"."""
         self._adorno("verde", "feliz")
-        self._pasos_de_baile(4)
-        if not self._parar.is_set():
-            self.cuerpo.girar(360, 50)
-            self.cuerpo.expresar("amor")
-            self._hablar("¡Ta-dá!", 2)
+        self._con_musica(True)
+        fin = self._reloj() + BAILE_MAX_MIN * 60
+        try:
+            compas = 0
+            while not self._parar.is_set() and self._reloj() < fin:
+                self._pasos_de_baile(1)
+                compas += 1
+                if compas % 4 == 0 and not self._parar.is_set():
+                    self.cuerpo.girar(360, 50)  # cada tanto, una vuelta completa
+        finally:
+            self._con_musica(False)
+        if self._parar.is_set():
+            return "parado"
+        self.cuerpo.expresar("amor")
+        self._hablar("¡Ta-dá! ¡Me cansé de bailar!", 3)
         return "listo"
