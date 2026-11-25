@@ -827,8 +827,10 @@ const voz = { ctx: null, nodo: null, fuente: null, pista: null, activa: false, q
               hablado: CONFIG.ultima_frase || 0,
               // Interrumpir: mientras habla el micrófono sigue oyendo; si alguien le habla encima
               // (más fuerte que su propio eco, un ratico), se calla y graba lo que le dicen.
-              eco: 0, cortado: false, descartarHasta: 0, cortarAudio: null };
-const INTERRUMPIR = { factor: 2.5, minimo: 0.03, frames: 5 };
+              eco: 0, cortado: false, descartarHasta: 0, cortarAudio: null, hablaDesde: 0 };
+// Para cortarse: más fuerte que el doble de su propio eco más fuerte, durante ~0.35 s, y no en
+// el primer momento de cada frase (ahí aprende cómo se oye él mismo).
+const INTERRUMPIR = { factor: 2, minimo: 0.05, frames: 8, calentarMs: 700 };
 let encima = 0;  // fotogramas seguidos de alguien hablando encima
 let ruido = 0.006, enVoz = false, framesVoz = 0, inicioVoz = 0, silencioDesde = 0;
 let fraseForzada = false;
@@ -917,12 +919,20 @@ function vigilarInterrupcion(muestras) {
   let suma = 0;
   for (let i = 0; i < muestras.length; i++) suma += muestras[i] * muestras[i];
   const nivel = Math.sqrt(suma / muestras.length);
+  // Al empezar a hablar solo escucha cómo suena él mismo (su eco), sin cortarse: antes, su
+  // propia voz fuerte parecía alguien hablándole encima y se callaba solo.
+  if (performance.now() - voz.hablaDesde < INTERRUMPIR.calentarMs) {
+    voz.eco = Math.max(voz.eco * 0.97, nivel);
+    encima = 0;
+    return;
+  }
   const umbral = Math.max(INTERRUMPIR.minimo, VAD.minimo * 2.5, voz.eco * INTERRUMPIR.factor);
   if (nivel > umbral) {
     encima++;
   } else {
     encima = 0;
-    voz.eco = voz.eco * 0.9 + nivel * 0.1;  // aprende cuánto se oye a sí mismo
+    // El eco sigue lo más fuerte que se oye a sí mismo (baja despacio en los silencios)
+    voz.eco = Math.max(voz.eco * 0.995, nivel);
   }
   if (encima >= INTERRUMPIR.frames) interrumpir();
 }
@@ -1140,6 +1150,7 @@ function decirFrase(frase) {
     if (vozElegida) u.voice = vozElegida;
     const limite = setTimeout(listo, 3000 + frase.length * 100);  // por si iOS no avisa al terminar
     u.onend = u.onerror = () => { clearTimeout(limite); listo(); };
+    voz.hablaDesde = performance.now();
     speechSynthesis.speak(u);
   });
 }
@@ -1179,6 +1190,7 @@ function reproducir(blob) {
     altavoz.onerror = () => terminar(new Error('no pude reproducir el audio'));
     voz.cortarAudio = () => { voz.cortarAudio = null; altavoz.pause(); terminar(); };
     altavoz.src = url;
+    voz.hablaDesde = performance.now();
     altavoz.play().catch((e) => terminar(e));
   });
 }
@@ -1188,6 +1200,7 @@ async function hablar(texto) {
   voz.cortado = false;
   encima = 0;
   voz.eco = ruido;
+  voz.hablaDesde = performance.now();
   // Sin interrumpir: apagar el micrófono mientras habla (no se oye a sí mismo y el parlante
   // suena más fuerte). Con interrumpir: sigue oyendo, para callarse si le hablan encima.
   if (voz.activa && !CONFIG.interrumpir) apagarMicrofono();
