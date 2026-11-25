@@ -332,8 +332,25 @@
   }
 
   /* ------------------------------------------------ Karaoke: los ojos saltan con el ritmo */
-  body.karaoke .ojos { transition: translate .35s ease, transform .07s ease-out; }
-  body.karaoke #cara.salto .ojos { transform: translateY(-3.5vmin) scale(1.07); }
+  body.karaoke .ojos, body.bailando .ojos { transition: translate .35s ease, transform .07s ease-out; }
+  body.karaoke #cara.salto .ojos, body.bailando #cara.salto .ojos { transform: translateY(-3.5vmin) scale(1.07); }
+
+  /* ------------------------------------------------ Bailando: notas musicales que salen de la cara */
+  #notas { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .nota-musical {
+    position: absolute; font-size: 9vmin; line-height: 1; font-weight: 700;
+    text-shadow: 0 0 3vmin currentColor; opacity: 0;
+    animation: flotarNota 2.4s ease-out forwards;
+  }
+  @keyframes flotarNota {
+    0% { opacity: 0; transform: translate(0, 0) rotate(0) scale(.6); }
+    15% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--dx), -38vmin) rotate(var(--giro)) scale(1.15); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nota-musical { animation: aparecerNota 1.6s ease-out forwards; }
+    @keyframes aparecerNota { 0%, 100% { opacity: 0; } 30%, 70% { opacity: 1; } }
+  }
 
   /* ------------------------------------------------ Juegos en la pantalla */
   #boton-juegos {
@@ -549,6 +566,7 @@
     <div class="boca"></div>
     <div id="signo"></div>
     <div id="burbuja"><span></span><span></span><span></span></div>
+    <div id="notas" aria-hidden="true"></div>
   </section>
 
   <div id="actividad"><span class="punto"></span><span id="actividad-texto"></span></div>
@@ -771,6 +789,7 @@ async function enviarFotos() {
       if ('elevenlabs' in s) pintarEleven(s.elevenlabs);
       pintarMarcador(s.marcador);
       ponerKaraoke(!!s.karaoke);
+      ponerBaile(!!s.baile);
       sonidos.activos = !!s.sonidos;
       if (s.pantalla && s.pantalla.id > juego.pantallaId) {  // el PC abre o cierra un juego
         juego.pantallaId = s.pantalla.id;
@@ -1452,7 +1471,7 @@ function analizarSonido(entrada) {
     karaoke.promedio = karaoke.promedio * 0.96 + nivel * 0.04;
     return;  // con música no se buscan aplausos
   }
-  if (!sonidos.activos || voz.hablando || pausado) { sonidos.pico = 0; return; }
+  if (!sonidos.activos || voz.hablando || pausado || baile.activo) { sonidos.pico = 0; return; }
   // Un golpe corto: sube de golpe y en el siguiente pedacito (~40 ms) ya bajó (la voz no)
   if (sonidos.pico) {
     const pico = sonidos.pico;
@@ -1486,6 +1505,43 @@ function avisarSonido(tipo, ahora) {
   sonidos.avisado = ahora;
   fetch('/sonido?t=' + encodeURIComponent(token) + '&tipo=' + tipo, { method: 'POST', body: '' })
     .catch(() => {});
+}
+
+// ---------------------------------------------------------------- Bailando: notas en la cara
+// La melodía la toca el cuerpo (la bocina del EV3). Aquí solo se ve: los ojos saltan al mismo
+// ritmo (126 por minuto) y salen notas musicales de colores de la cara.
+const baile = { activo: false, reloj: null, tiempo: 0 };
+const BPM_BAILE = 126;
+const COLORES_NOTAS = ['#ffd166', '#ff6fae', '#5cf2a0', '#5fd4ff', '#b388ff', '#ffa94d'];
+const SIMBOLOS_NOTAS = ['♪', '♫', '♬', '♩'];
+
+function soltarNota() {
+  const n = document.createElement('span');
+  n.className = 'nota-musical';
+  n.textContent = SIMBOLOS_NOTAS[Math.floor(Math.random() * SIMBOLOS_NOTAS.length)];
+  n.style.color = COLORES_NOTAS[Math.floor(Math.random() * COLORES_NOTAS.length)];
+  const izquierda = Math.random() < 0.5;  // a los lados de los ojos
+  n.style.left = (izquierda ? 8 + Math.random() * 22 : 70 + Math.random() * 22) + '%';
+  n.style.top = (38 + Math.random() * 22) + '%';
+  n.style.setProperty('--dx', ((izquierda ? -1 : 1) * (2 + Math.random() * 8)).toFixed(1) + 'vmin');
+  n.style.setProperty('--giro', ((Math.random() * 2 - 1) * 30).toFixed(0) + 'deg');
+  n.addEventListener('animationend', () => n.remove());
+  $('#notas').appendChild(n);
+}
+
+function golpeDeBaile() {
+  if (!baile.activo) return;
+  cara.classList.add('salto');
+  setTimeout(() => cara.classList.remove('salto'), 110);
+  if (baile.tiempo++ % 2 === 0) soltarNota();  // una nota cada dos tiempos
+}
+
+function ponerBaile(si) {
+  if (si === baile.activo) return;
+  baile.activo = si;
+  document.body.classList.toggle('bailando', si);
+  clearInterval(baile.reloj);
+  baile.reloj = si ? setInterval(golpeDeBaile, 60000 / BPM_BAILE) : null;
 }
 
 // ---------------------------------------------------------------- Juegos en la pantalla

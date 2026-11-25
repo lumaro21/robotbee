@@ -176,12 +176,51 @@ def test_para_termina_el_juego():
 
 # --- Baile y voz ----------------------------------------------------------------------------
 
-def test_baila():
+class CelularQueBaila:
+    def __init__(self):
+        self.bailando, self.veces, self.dichas = False, [], []
+
+    def poner_baile(self, si):
+        self.bailando = si
+        self.veces.append(si)
+
+    def decir(self, texto):
+        self.dichas.append(texto)
+
+
+def test_baila_con_melodia_y_callado_hasta_que_le_dicen_para():
     cuerpo = CuerpoSimulado()
-    j = juegos(cuerpo)
-    assert ComandosLocales(juegos=j).atender("baila") == "¡A bailar!"
+    pitidos = []
+    cuerpo.pitar = lambda f=880, ms=200: pitidos.append(f)
+    celular = CelularQueBaila()
+    j = juegos(cuerpo, celular=celular, decir=celular.decir)
+    comandos = ComandosLocales(juegos=j)
+    assert comandos.atender("baila") == "¡A bailar! Dime «para» cuando quieras que pare."
+    assert esperar(lambda: celular.bailando)  # melodía y notas en la cara
+    time.sleep(0.3)
+    from robot.melodias import BAILE
+    assert j.activo and cuerpo.callado  # el brick no narra lo que hace
+    assert cuerpo.melodia_sonando == BAILE  # la melodía suena en el cuerpo
+    assert pitidos == []  # con la melodía sonando, el brick no pita encima
+    assert comandos.atender("ya no bailes").startswith("Listo")
+    assert not j.activo and j.resultado == "parado"
+    assert celular.bailando is False and cuerpo.callado is False
+    assert cuerpo.melodia_sonando is None  # se calló
+
+
+def test_baila_un_rato_y_se_cansa():
+    cuerpo = CuerpoSimulado()
+    reloj = Reloj()
+
+    def girar(grados, velocidad=30, _girar=cuerpo.girar):
+        reloj.t += 20  # cada paso de baile "tarda" un rato
+        return _girar(grados, velocidad)
+
+    cuerpo.girar = girar
+    j = juegos(cuerpo, reloj=reloj)
+    j.jugar("baile")
     assert esperar(lambda: not j.activo)
-    assert j.resultado == "listo" and cuerpo.emocion == "neutral"
+    assert j.resultado == "listo" and reloj.t >= 5 * 60
 
 
 def test_frases_para_jugar():

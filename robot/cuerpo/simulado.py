@@ -167,6 +167,14 @@ class CuerpoSimulado(Cuerpo):
     def pitar(self, frecuencia: int = 880, ms: int = 200) -> None:
         self.sonidos.append((frecuencia, ms))
 
+    melodia_sonando: list | None = None
+
+    def melodia(self, notas, repetir: bool = True) -> None:
+        self.melodia_sonando = list(notas)
+
+    def parar_melodia(self) -> None:
+        self.melodia_sonando = None
+
     def expresar(self, emocion: str) -> None:
         validar_opcion(emocion, EMOCIONES, "Emoción")
         self.emocion = emocion

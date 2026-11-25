@@ -119,7 +119,8 @@ _KARAOKE = re.compile(r"^(?:pon\s+|ponme\s+|hagamos\s+)?(?:un\s+|el\s+)?karaoke(
 _BAILAR = re.compile(r"^(?:baila|bailate algo|ponte a bailar|a bailar|haz un baile|bailemos)$")
 _DEJAR_JUGAR = re.compile(r"^(?:ya no juguemos|ya no quiero jugar|no juguemos mas|se acabo el juego|"
                           r"termina el juego|terminemos el juego|deja de jugar|fin del juego|"
-                          r"ya no mas juego)$")
+                          r"ya no mas juego|ya no bailes|deja de bailar|para de bailar|"
+                          r"no bailes mas|ya no mas baile|basta de bailar)$")
 JUEGO_DE = {"escondidas": "escondidas", "escondite": "escondidas", "esconderse": "escondidas",
             "estatuas": "estatuas", "estatua": "estatuas", "congelados": "estatuas",
             "congelado": "estatuas", "simon dice": "simon", "simon": "simon", "baile": "baile",

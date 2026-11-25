@@ -427,3 +427,62 @@ def test_si_el_ev3_se_cae_las_ordenes_fallan_enseguida(ev3):
     with pytest.raises(ErrorRobot, match="No pude hablar"):
         cuerpo.sensores()
     assert len(llamadas) == 2 and modulo.CAIDO_S == 15
+
+
+def test_la_melodia_se_arma_como_un_solo_beep():
+    args, espera = srv.Melodia.argumentos([(0, 100), (440, 200), (0, 100), (523, 200)])
+    assert espera == 100  # el silencio del principio se espera antes
+    assert args == ["beep", "-f", "440", "-l", "176", "-D", "124",
+                    "-n", "-f", "523", "-l", "176", "-D", "24"]
+
+
+def test_el_cuerpo_toca_la_melodia_en_bucle_y_para_se_calla(tmp_path):
+    import time as _time
+
+    from robot.melodias import BAILE
+    procesos = []
+
+    class Proceso:
+        def __init__(self, args):
+            self.args, self.vivo = args, True
+            procesos.append(self)
+
+        def wait(self):
+            while self.vivo:
+                _time.sleep(0.01)
+
+        def kill(self):
+            self.vivo = False
+
+    melodia = srv.Melodia(ejecutar=Proceso)
+    cert, clave = asegurar_certificado(tmp_path, "127.0.0.1")
+    hw = HardwareFalso()
+    hw.voz = VozFalsa()
+    hw.pantalla = srv.Pantalla(None, estado=str(tmp_path / "p.json"), vivo=str(tmp_path / "p.vivo"))
+    servidor = srv.crear_servidor(srv.Cuerpo(hw), "secreto", 0, str(cert), str(clave),
+                                  host="127.0.0.1", voz=hw.voz, pantalla=hw.pantalla,
+                                  melodia=melodia)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    try:
+        cfg = Config()
+        cfg.ev3.conexion, cfg.ev3.ip = "red", "127.0.0.1"
+        cuerpo = CuerpoEV3Red(cfg, cliente=ClienteEV3("127.0.0.1", servidor.server_address[1],
+                                                       cert, "secreto"))
+        cuerpo.melodia(BAILE)
+        limite = _time.monotonic() + 3
+        while not procesos and _time.monotonic() < limite:
+            _time.sleep(0.01)
+        assert procesos and procesos[0].args[0] == "beep" and melodia.sonando
+        procesos[0].kill()  # se acabó una vuelta: vuelve a empezar sola
+        limite = _time.monotonic() + 3
+        while len(procesos) < 2 and _time.monotonic() < limite:
+            _time.sleep(0.01)
+        assert len(procesos) == 2
+        cuerpo.detener()  # "¡para!" también la calla
+        assert not melodia.sonando and not procesos[-1].vivo
+        cuerpo.melodia(BAILE)
+        cuerpo.parar_melodia()
+        assert not melodia.sonando
+    finally:
+        servidor.shutdown()
+        servidor.server_close()

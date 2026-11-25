@@ -101,6 +101,13 @@ class Cuerpo(ABC):
     @abstractmethod
     def pitar(self, frecuencia: int = 880, ms: int = 200) -> None: ...
 
+    def melodia(self, notas: list[tuple[int, int]], repetir: bool = True) -> None:
+        """Toca una melodía [(frecuencia, ms), ...] mientras hace otras cosas (0 = silencio).
+        Por defecto no hace nada: cada cuerpo con bocina la implementa."""
+
+    def parar_melodia(self) -> None:
+        """Calla la melodía, si hay una sonando."""
+
     @abstractmethod
     def expresar(self, emocion: str) -> None: ...
 
