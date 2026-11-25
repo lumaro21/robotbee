@@ -6,7 +6,7 @@
 - Baile: se mueve, pita y cambia de cara.
 
 Y en la pantalla del iPhone (se juegan tocando; el robot comenta y celebra con el cuerpo):
-triqui, ahorcado, piedra-papel-tijera, memoria y atrapa la abeja.
+triqui, ahorcado, piedra-papel-tijera, memoria, atrapa la abeja y Simón de colores.
 
 "¡Para!" o "ya no juguemos" terminan cualquier juego. Los juegos de palabras (adivinanzas,
 20 preguntas, trivia...) los lleva Claude en la conversación.
@@ -46,13 +46,14 @@ _ORDENES = [
 EMOCION = {"feliz": "feliz", "triste": "triste", "enojado": "enojado", "sorprendido": "sorprendido",
            "confundido": "confundido", "dormido": "dormido", "enamorado": "amor"}
 # Juegos de la pantalla del iPhone (los dibuja robot/celular/pagina.html)
-PANTALLA = ("triqui", "ahorcado", "ppt", "memoria", "abeja")
+PANTALLA = ("triqui", "ahorcado", "ppt", "memoria", "abeja", "colores")
 INTRO_PANTALLA = {
     "triqui": "¡Juguemos triqui! Tú eres la X y empiezas.",
     "ahorcado": "¡Juguemos ahorcado! Toca las letras para adivinar mi palabra.",
     "ppt": "¡Piedra, papel o tijera! Gana el primero que llegue a tres.",
     "memoria": "¡Juguemos memoria! Encuentra todas las parejas.",
     "abeja": "¡Atrapa la abeja! Tócala todas las veces que puedas en veinte segundos.",
+    "colores": "¡Simón de colores! Te muestro unas luces y tú las repites. Cada vez, una más.",
 }
 # Al terminar, según cómo le fue a la persona: (frases, emoción del robot, ¿el robot celebra?)
 FIN_PANTALLA = {
@@ -145,7 +146,8 @@ class Juegos:
                   "baile": self._baile, "bailar": self._baile}
         if juego not in tareas:
             raise ErrorRobot("Sé jugar escondidas, estatuas, Simón dice y bailar; en mi pantalla, "
-                             "triqui, ahorcado, piedra papel o tijera, memoria y atrapa la abeja. "
+                             "triqui, ahorcado, piedra papel o tijera, memoria, atrapa la abeja y Simón de "
+                             "colores. "
                              "Y de palabras: adivinanzas, veinte preguntas, trivia o trabalenguas.")
         if juego == "escondidas" and getattr(self.buscador, "caras", None) is None:
             raise ErrorRobot("Para las escondidas necesito la cámara del iPhone y reconocer caras.")
@@ -299,6 +301,12 @@ class Juegos:
             n = datos["intentos"]
             return f"¡Encontraste todas las parejas en {n} intentos!" + (
                 " ¡Qué memoria!" if n <= 12 else "")
+        if juego == "colores" and isinstance(datos.get("puntos"), int):
+            n = datos["puntos"]
+            record = " ¡Es tu nuevo récord!" if datos.get("record") else ""
+            if n == 0:
+                return "¡Uy! Ese no era. ¿Lo intentamos otra vez?"
+            return f"¡Llegaste al nivel {n}!{record}" + (" ¡Qué memoria!" if n >= 8 else "")
         if juego == "abeja" and isinstance(datos.get("puntos"), int):
             n = datos["puntos"]
             record = " ¡Es tu nuevo récord!" if datos.get("record") else ""

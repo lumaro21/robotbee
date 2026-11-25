@@ -248,8 +248,11 @@ def test_el_robot_celebra_y_comenta_el_final():
     assert celular.dichas[-1] == "¡Atrapaste la abeja 1 vez!"
     celular.al_juego({"juego": "memoria", "evento": "fin", "resultado": "gane", "intentos": 10})
     assert celular.dichas[-1] == "¡Encontraste todas las parejas en 10 intentos! ¡Qué memoria!"
+    celular.al_juego({"juego": "colores", "evento": "fin", "resultado": "gane", "puntos": 5,
+                      "record": True})
+    assert celular.dichas[-1] == "¡Llegaste al nivel 5! ¡Es tu nuevo récord!"
     celular.al_juego({"juego": "otro", "evento": "fin", "resultado": "gane"})  # no es suyo
-    assert len(celular.dichas) == 4
+    assert len(celular.dichas) == 5
 
 
 def test_ya_no_juguemos_cierra_la_pantalla_pero_para_no():
@@ -269,6 +272,8 @@ def test_frases_para_los_juegos_de_pantalla():
     assert interpretar("juguemos piedra, papel o tijera") == ("jugar", "ppt")
     assert interpretar("juguemos memoria") == ("jugar", "memoria")
     assert interpretar("juguemos a atrapa la abeja") == ("jugar", "abeja")
+    assert interpretar("juguemos Simón de colores") == ("jugar", "colores")
+    assert interpretar("juguemos simón dice") == ("jugar", "simon")
 
 
 def test_la_pagina_abre_juegos_y_cuenta_como_van():
