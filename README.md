@@ -329,6 +329,47 @@ Se juegan tocando el iPhone, y el robot comenta, pone caras y pita al terminar.
 "Salir" vuelve a la cara; "ya no juguemos" también la cierra (el "¡para!" no: ese es para
 los motores). La página le cuenta al PC cómo va cada juego por `POST /juego`.
 
+### Veo veo, concurso y karaoke
+
+- **Veo veo**: "juguemos veo veo". Claude mira la foto de la cámara, elige un objeto y da
+  pistas ("una cosita que empieza por la letra…"); también puede adivinar el tuyo.
+- **Concurso de preguntas**: "hagamos un concurso, jugamos Lu y Ana". Claude hace las
+  preguntas y lleva el marcador, que sale arriba a la derecha en la pantalla de los ojos.
+- **Karaoke**: "karaoke de la bamba" o "cantemos Soda Stereo". Busca la versión karaoke con
+  letra en YouTube (en el PC) y los ojos saltan y cambian de color con el ritmo. Mientras
+  tanto solo hace caso si dices su nombre (para no contestarle a la canción). "¡Para!" o
+  "pausa la música" lo terminan.
+
+## Las personas de la casa
+
+Usa las caras que aprendió ("aprende mi cara, soy Lu"):
+
+- **Se acuerda de ti**: si le cuentas algo para preguntar después ("mañana tengo examen"), lo
+  anota. La próxima vez que reconozca tu cara te saluda por el nombre y te pregunta cómo te
+  fue (ese saludo lo piensa Claude). Las notas de más de dos semanas ya no se preguntan.
+- **Mensajes**: "cuando veas a Ana, dile que la comida está en la nevera". Se lo dice en voz
+  alta apenas reconozca su cara, aunque ya la haya saludado.
+- Claude sabe a quién está viendo la cámara (le llega como "[Ves a: Lu]").
+
+Se guarda en `datos/personas.json`.
+
+## Lista de compras
+
+"Agrega leche, pan y huevos a la lista", "quita el pan de la lista", "¿qué hay en la lista?",
+"mándame la lista" (llega a tu WhatsApp, el de `[compras] telefono` o, si está vacío, el de
+`[vigilante] telefono`), "borra la lista". Lo atiende el PC solo, sin gastar créditos. Se
+guarda en `datos/compras.json`.
+
+## Que se sienta vivo
+
+- **Se aburre**: si nadie le habla en `aburrirse_min` minutos (sección `[vida]`), de día y
+  con alguien cerca según la cámara, mira alrededor, suspira o propone un juego. Si nadie le
+  hace caso, espera cada vez más antes de insistir. No lo hace explorando, jugando, con
+  música ni en pausa.
+- **Sonidos**: el micrófono del iPhone distingue aplausos (dos o más golpes cortos seguidos:
+  da las gracias y baila un poquito) de un golpe fuerte y solo (se sorprende). No reacciona
+  mientras él habla, ni con música sonando. `reaccionar_sonidos = false` lo apaga.
+
 ## Configuración y datos privados
 
 - Copia `robot.ejemplo.toml` como `robot.toml` y ajústalo (IP del EV3, tu WhatsApp para el

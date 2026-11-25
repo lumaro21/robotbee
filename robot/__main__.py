@@ -201,9 +201,18 @@ def main(argv=None) -> int:
     celular.al_informar_voces = lambda d: registro(
         f"Voz del iPhone: {d.get('elegida') or '?'} · tiene {len(d.get('voces', []))} voces en "
         f"español ({sum(1 for v in d.get('voces', []) if v.get('mejorada'))} mejoradas)")
+    # Las personas de la casa (notas para preguntar después y mensajes), la lista de compras
+    # y el marcador del concurso de preguntas
+    from robot.compras import Compras
+    from robot.concurso import Concurso
+    from robot.personas import Personas
+    personas = Personas(caras=caras)
+    compras = Compras(whatsapp=whatsapp,
+                      telefono=cfg.compras.telefono or cfg.vigilante.telefono, registro=registro)
+    concurso = Concurso(celular)
     servidor = crear_servidor(cuerpo, cfg.nombre, celular, google, conversacion, musica,
                               whatsapp, recordatorios, memoria, fotos, vigia, caras,
-                              explorador, juegos)
+                              explorador, juegos, personas, compras, concurso)
 
     for ruidoso in ("faster_whisper", "httpx", "httpcore", "huggingface_hub", "mcp", "uvicorn",
                     "uvicorn.access", "uvicorn.error", "comtypes"):
@@ -243,9 +252,54 @@ def main(argv=None) -> int:
                  f"{len(cerebro.herramientas)} herramientas · gastado hoy: "
                  f"${hoy['usd']:.2f} en {hoy['respuestas']} respuestas")
 
+    # Que se sienta vivo: se aburre si nadie le habla y reacciona a aplausos y golpes
+    from robot.vida import Vida
+
+    def ocupado() -> bool:
+        return bool(explorador.activo or juegos.activo or celular.karaoke
+                    or (musica.actual is not None))
+
+    vida = Vida(cuerpo, celular.decir, cfg.vida, registro, ocupado=ocupado,
+                alguien_cerca=vigia.alguien_cerca, pausado=lambda: celular.pausado)
+    celular.reaccionar_sonidos = cfg.vida.reaccionar_sonidos
+
+
+    def al_sonido(tipo: str) -> None:
+        if musica.actual is not None:
+            return  # con música sonando, los golpes son de la canción
+        threading.Thread(target=vida.al_sonido, args=(tipo,), name="sonido", daemon=True).start()
+
+    celular.al_sonido = al_sonido
     asistente = Asistente(cfg, cuerpo, celular, transcriptor, cerebro, registro, musica,
-                          recordatorios, explorador, juegos)
+                          recordatorios, explorador, juegos, compras, vida)
     asistente.iniciar()
+    vida.iniciar()
+    if hasattr(cerebro, "quien_esta"):
+        cerebro.quien_esta = vigia.quien_esta  # "[Ves a: Lu]" en cada mensaje
+
+    def al_reconocer(nombres: list[str]) -> None:
+        """Si alguien tiene mensajes esperando, se los dice apenas lo ve."""
+        for n in nombres:
+            for frase in personas.entregar(n):
+                registro(f"Mensaje entregado a {n}.")
+                celular.decir(frase)
+
+    def saludo_personal(nombres: list[str]) -> list[str]:
+        """A quien tiene algo anotado, Claude lo saluda preguntándole por eso."""
+        hechos = []
+        if isinstance(cerebro, CerebroEco):
+            return hechos
+        for n in nombres:
+            notas = personas.notas(n)
+            if notas:
+                from robot.personas import saludo_con_notas
+                asistente.pedir(saludo_con_notas(n, notas))
+                personas.ya_pregunte(n)
+                hechos.append(n)
+        return hechos
+
+    vigia.al_reconocer = al_reconocer
+    vigia.saludo_personal = saludo_personal
     # La batería: avisa por voz al 20 % y al 10 % (y le da la última lectura al panel)
     from robot.bateria import AvisoBateria
     bateria = AvisoBateria(cuerpo, avisar, registro)
@@ -286,6 +340,7 @@ def main(argv=None) -> int:
         registro("Apagando...")
     finally:
         juegos.detener()
+        vida.detener()
         explorador.detener()
         bateria.detener()
         panel.detener()

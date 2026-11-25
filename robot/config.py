@@ -169,6 +169,29 @@ class ConfigMapa:
 
 
 @dataclass
+class ConfigVida:
+    # Si nadie le habla en este rato (minutos), mira alrededor, suspira o propone un juego.
+    # Solo de día (desde_hora a hasta_hora) y si la cámara vio a alguien hace poco. 0 = nunca.
+    aburrirse_min: float = 25.0
+    desde_hora: int = 8
+    hasta_hora: int = 21
+    # Aplausos: baila un poquito. Golpe fuerte: se sorprende. Los oye el micrófono del iPhone.
+    reaccionar_sonidos: bool = True
+    espera_sonidos_s: float = 60.0  # no reacciona dos veces seguidas al mismo sonido
+
+
+@dataclass
+class ConfigCompras:
+    # A este WhatsApp llega la lista de compras ("mándame la lista"). Vacío = el de [vigilante].
+    telefono: str = ""
+
+
+@dataclass
+class ConfigKaraoke:
+    minutos: float = 8.0  # cuánto bailan los ojos con la música («karaoke de …»)
+
+
+@dataclass
 class Config:
     nombre: str = "Robot"
     distancia_seguridad_cm: float = 15.0
@@ -190,6 +213,9 @@ class Config:
     mapa: ConfigMapa = field(default_factory=ConfigMapa)
     gasto: ConfigGasto = field(default_factory=ConfigGasto)
     elevenlabs: ConfigElevenLabs = field(default_factory=ConfigElevenLabs)
+    vida: ConfigVida = field(default_factory=ConfigVida)
+    compras: ConfigCompras = field(default_factory=ConfigCompras)
+    karaoke: ConfigKaraoke = field(default_factory=ConfigKaraoke)
 
 
 def _armar(clase, datos: dict):
@@ -254,8 +280,12 @@ def cargar_config(ruta: Path = ARCHIVO) -> Config:
     mapa = _armar(ConfigMapa, datos.pop("mapa", {}))
     gasto = _armar(ConfigGasto, datos.pop("gasto", {}))
     elevenlabs = _armar(ConfigElevenLabs, datos.pop("elevenlabs", {}))
+    vida = _armar(ConfigVida, datos.pop("vida", {}))
+    compras = _armar(ConfigCompras, datos.pop("compras", {}))
+    karaoke = _armar(ConfigKaraoke, datos.pop("karaoke", {}))
     return _armar(Config, {**datos, "ev3": ev3, "celular": celular, "voz": voz,
                            "whatsapp": whatsapp, "musica": musica, "busqueda": busqueda,
                            "vigilante": vigilante, "caras": caras, "explorar": explorar,
                            "buscar": buscar, "mapa": mapa, "gasto": gasto,
-                           "elevenlabs": elevenlabs})
+                           "elevenlabs": elevenlabs, "vida": vida, "compras": compras,
+                           "karaoke": karaoke})

@@ -57,14 +57,17 @@ QUE_ESTOY_HACIENDO = {
 
 class Asistente:
     def __init__(self, cfg: Config, cuerpo, celular, transcriptor, cerebro, registro=print,
-                 musica=None, recordatorios=None, explorador=None, juegos=None) -> None:
+                 musica=None, recordatorios=None, explorador=None, juegos=None,
+                 compras=None, vida=None) -> None:
         self.cfg = cfg
         self.recordatorios = recordatorios
         self.explorador = explorador  # robot.explorar.Explorador: "¡para!" también lo detiene
         # Música, volumen, hora, fecha, explorar, "gracias": los atiende el PC sin Claude (gratis)
         self.juegos = juegos  # robot.juegos.Juegos: "¡para!" también termina el juego
+        self.vida = vida  # robot.vida.Vida: se aburre si nadie le habla
         self.comandos = ComandosLocales(musica, explorador=explorador, cerebro=cerebro,
-                                        juegos=juegos)
+                                        juegos=juegos, compras=compras, celular=celular,
+                                        minutos_karaoke=cfg.karaoke.minutos)
         self._volver_a_neutral: threading.Timer | None = None
         self.cuerpo = cuerpo
         self.musica = musica
@@ -181,6 +184,12 @@ class Asistente:
                 self._volver_a_esperar()
                 continue
             via = getattr(self.activacion, "via", None)
+            if via == "ventana" and getattr(self.celular, "karaoke", False) is True:
+                self.registro("  (karaoke: sin mi nombre es la canción, no le hago caso)")
+                self._volver_a_esperar()
+                continue
+            if self.vida is not None:
+                self.vida.hubo_interaccion()
             if medida is not None:
                 motivo = self._es_de_fondo(texto, via, medida["nivel_db"])
                 if motivo:
@@ -299,6 +308,8 @@ class Asistente:
             self.registro(f"No pude detener el cuerpo: {e}")
         if self.musica is not None and self.musica.actual is not None:
             self.musica.detener()  # "¡para!" también apaga la música
+        if hasattr(self.celular, "poner_karaoke"):
+            self.celular.poner_karaoke(0)
         self.celular.decir("Me detengo.")
 
     def _bucle_pensar(self) -> None:

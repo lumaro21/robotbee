@@ -315,6 +315,26 @@
     #vigilando .punto { animation: pulso 1s ease-in-out infinite alternate; }
   }
 
+  /* ------------------------------------------------ Marcador del concurso (arriba a la derecha) */
+  #marcador {
+    position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+    right: max(14px, env(safe-area-inset-right)); display: none; flex-direction: column; gap: 4px;
+    min-width: 150px; padding: 10px 14px; border-radius: 16px; background: rgba(255, 255, 255, .08);
+    color: #eef3f7; font-size: 15px;
+  }
+  #marcador.visible { display: flex; }
+  #marcador b { font-size: 13px; color: #9aa4ad; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  #marcador .fila { display: flex; justify-content: space-between; gap: 14px; }
+  #marcador .fila span:last-child { font-weight: 800; font-variant-numeric: tabular-nums; color: #ffd166; }
+  #marcador .fila.punto span:last-child { color: #5cf2a0; }
+  @media (prefers-reduced-motion: no-preference) {
+    #marcador .fila.punto { animation: aparecer .4s ease-out; }
+  }
+
+  /* ------------------------------------------------ Karaoke: los ojos saltan con el ritmo */
+  body.karaoke .ojos { transition: translate .35s ease, transform .07s ease-out; }
+  body.karaoke #cara.salto .ojos { transform: translateY(-3.5vmin) scale(1.07); }
+
   /* ------------------------------------------------ Juegos en la pantalla */
   #boton-juegos {
     position: fixed; top: max(12px, env(safe-area-inset-top));
@@ -543,6 +563,7 @@
   <button id="boton-juegos" type="button" aria-label="Juegos">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 6h9a5.5 5.5 0 0 1 5.3 7l-1 3.6a2.6 2.6 0 0 1-4.5 1L14.7 16H9.3l-1.6 1.6a2.6 2.6 0 0 1-4.5-1l-1-3.6A5.5 5.5 0 0 1 7.5 6zM7 9v1.5H5.5v1.5H7v1.5h1.5V12H10v-1.5H8.5V9zm8.75.25a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm-1.5 2.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/></svg>
   </button>
+  <div id="marcador" aria-live="polite"></div>
   <section id="juegos" aria-label="Juegos">
     <div id="j-barra">
       <div id="mini-ojos" aria-hidden="true"><span></span><span></span></div>
@@ -748,6 +769,9 @@ async function enviarFotos() {
       if (s.ancho_max) ajustes.ancho_max = s.ancho_max;
       if (s.emocion) { emocionPC = s.emocion; mostrarEmocion(); }
       if ('elevenlabs' in s) pintarEleven(s.elevenlabs);
+      pintarMarcador(s.marcador);
+      ponerKaraoke(!!s.karaoke);
+      sonidos.activos = !!s.sonidos;
       if (s.pantalla && s.pantalla.id > juego.pantallaId) {  // el PC abre o cierra un juego
         juego.pantallaId = s.pantalla.id;
         if (s.pantalla.juego) abrirJuego(s.pantalla.juego); else cerrarJuegos(false);
@@ -849,6 +873,7 @@ function apagarMicrofono() {
 
 function procesarAudio(entrada) {
   if (!voz.activa) return;
+  if (karaoke.activo || sonidos.activos) analizarSonido(entrada);
   if (voz.hablando) { vigilarInterrupcion(new Float32Array(entrada)); return; }
   const muestras = new Float32Array(entrada);  // el navegador reutiliza su búfer
   let suma = 0;
@@ -1352,6 +1377,103 @@ function alternarAjustes(e) {
 }
 $('#estado').addEventListener('click', alternarAjustes);
 $('#boton-ajustes').addEventListener('click', alternarAjustes);
+
+// ---------------------------------------------------------------- Marcador del concurso
+let marcadorAntes = {};
+
+function pintarMarcador(m) {
+  const caja = $('#marcador');
+  if (!m || !m.jugadores) { caja.classList.remove('visible'); marcadorAntes = {}; return; }
+  const clave = JSON.stringify(m);
+  if (caja.dataset.clave === clave) return;
+  caja.dataset.clave = clave;
+  caja.innerHTML = '';
+  const titulo = document.createElement('b');
+  titulo.textContent = m.titulo || 'Concurso';
+  caja.appendChild(titulo);
+  const orden = [...m.jugadores].sort((a, b) => b.puntos - a.puntos);
+  for (const j of orden) {
+    const fila = document.createElement('div');
+    fila.className = 'fila' + ((marcadorAntes[j.nombre] ?? j.puntos) < j.puntos ? ' punto' : '');
+    fila.innerHTML = '<span></span><span></span>';
+    fila.children[0].textContent = j.nombre;
+    fila.children[1].textContent = j.puntos;
+    caja.appendChild(fila);
+  }
+  marcadorAntes = Object.fromEntries(m.jugadores.map((j) => [j.nombre, j.puntos]));
+  caja.classList.add('visible');
+}
+
+// ---------------------------------------------------------------- Karaoke y sonidos
+// Karaoke: el micrófono sigue la música y los ojos saltan y cambian de color con cada golpe.
+// Sonidos: aplausos (dos o más golpes cortos seguidos) o un golpe fuerte y solo.
+const karaoke = { activo: false, promedio: 0.02, ultimo: 0, color: 0 };
+const COLORES_KARAOKE = ['#ffd166', '#ff6fae', '#5cf2a0', '#5fd4ff', '#b388ff', '#ffa94d'];
+const sonidos = { activos: !!CONFIG.sonidos, fondo: 0.01, pico: 0, golpes: [], avisado: 0,
+                  esperaGolpe: null };
+
+function ponerKaraoke(si) {
+  if (si === karaoke.activo) return;
+  karaoke.activo = si;
+  document.body.classList.toggle('karaoke', si);
+  if (!si) cara.style.removeProperty('--ojo');
+}
+
+function nivelDe(entrada) {
+  let suma = 0;
+  for (let i = 0; i < entrada.length; i++) suma += entrada[i] * entrada[i];
+  return Math.sqrt(suma / entrada.length);
+}
+
+function analizarSonido(entrada) {
+  const nivel = nivelDe(entrada);
+  const ahora = performance.now();
+  if (karaoke.activo) {
+    if (nivel > karaoke.promedio * 1.35 && nivel > 0.015 && ahora - karaoke.ultimo > 260) {
+      karaoke.ultimo = ahora;
+      cara.classList.add('salto');
+      setTimeout(() => cara.classList.remove('salto'), 120);
+      karaoke.color = (karaoke.color + 1) % COLORES_KARAOKE.length;
+      if (karaoke.color % 2 === 0) cara.style.setProperty('--ojo', COLORES_KARAOKE[karaoke.color]);
+    }
+    karaoke.promedio = karaoke.promedio * 0.96 + nivel * 0.04;
+    return;  // con música no se buscan aplausos
+  }
+  if (!sonidos.activos || voz.hablando || pausado) { sonidos.pico = 0; return; }
+  // Un golpe corto: sube de golpe y en el siguiente pedacito (~40 ms) ya bajó (la voz no)
+  if (sonidos.pico) {
+    const pico = sonidos.pico;
+    sonidos.pico = 0;
+    if (nivel < pico * 0.45) golpeCorto(pico, ahora);
+  } else if (nivel > Math.max(0.12, sonidos.fondo * 8)) {
+    sonidos.pico = nivel;
+    return;
+  }
+  sonidos.fondo = sonidos.fondo * 0.98 + Math.min(nivel, 0.1) * 0.02;
+}
+
+function golpeCorto(pico, ahora) {
+  sonidos.golpes = sonidos.golpes.filter((t) => ahora - t < 1500);
+  sonidos.golpes.push(ahora);
+  if (sonidos.golpes.length >= 2) {
+    clearTimeout(sonidos.esperaGolpe);
+    sonidos.golpes = [];
+    avisarSonido('aplausos', ahora);
+  } else if (pico > 0.35) {  // uno solo y fuerte: si no viene otro enseguida, fue un golpe
+    clearTimeout(sonidos.esperaGolpe);
+    sonidos.esperaGolpe = setTimeout(() => {
+      if (sonidos.golpes.length === 1) avisarSonido('golpe', performance.now());
+      sonidos.golpes = [];
+    }, 900);
+  }
+}
+
+function avisarSonido(tipo, ahora) {
+  if (ahora - sonidos.avisado < 4000) return;
+  sonidos.avisado = ahora;
+  fetch('/sonido?t=' + encodeURIComponent(token) + '&tipo=' + tipo, { method: 'POST', body: '' })
+    .catch(() => {});
+}
 
 // ---------------------------------------------------------------- Juegos en la pantalla
 // Se juegan tocando. La página le cuenta al PC cómo va (POST /juego) y el robot comenta,
