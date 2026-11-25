@@ -253,7 +253,8 @@ class Cerebro:
     def __init__(self, servidor: MCPServer, nombre: str, modelo: str = "claude-opus-5-5",
                  esfuerzo: str = "low", olvidar_tras_s: float = 600, cliente=None,
                  registro=print, conversacion=None, correo_dueno: str = "",
-                 gasto=None, memoria=None, busqueda=None, modelo_economico: str | None = None) -> None:
+                 gasto=None, memoria=None, busqueda=None, modelo_economico: str | None = None,
+                 apodos=()) -> None:
         self.cliente = cliente or crear_cliente()
         if self.cliente is None:
             raise RuntimeError("Falta la clave de Anthropic")
@@ -277,7 +278,10 @@ class Cerebro:
             self.herramientas.append(herramienta_busqueda(busqueda, modelo))
             donde = ", ".join(x for x in (busqueda.ciudad, busqueda.lugar) if x)
         nombres = {h["name"] for h in self.herramientas}
+        apodos = [a for a in apodos if a and a != nombre]
         self.sistema = SISTEMA.format(nombre=nombre) + (
+            f"\n\nTambién te llaman {' o '.join(apodos)}: responde igual a cualquiera de tus "
+            "nombres." if apodos else "") + (
             SISTEMA_GOOGLE.format(correo=correo_dueno or "desconocida")
             if "preparar_correo" in nombres else "") + (
             SISTEMA_WHATSAPP if "preparar_whatsapp" in nombres else "") + (

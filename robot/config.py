@@ -187,6 +187,15 @@ class ConfigCompras:
 
 
 @dataclass
+class ConfigPC:
+    # Si el PC se queda con menos memoria libre que esto (MB) por un rato, lo dice en voz alta:
+    # con poca memoria, Windows saca a Whisper de la RAM y el robot responde lento.
+    avisar_memoria: bool = True
+    memoria_minima_mb: int = 800
+    repetir_aviso_min: float = 30.0  # no lo repite antes de este rato
+
+
+@dataclass
 class ConfigKaraoke:
     minutos: float = 8.0  # cuánto bailan los ojos con la música («karaoke de …»)
 
@@ -194,6 +203,10 @@ class ConfigKaraoke:
 @dataclass
 class Config:
     nombre: str = "Robot"
+    # Otros nombres a los que responde ("Roberto", "Bee"). Los cortos, como "Bee", solo
+    # cuentan al principio y seguidos de una pausa ("Bee, ¿qué hora es?") o después de
+    # "hey/oye" ("oye Bee..."): así "vi una película" no lo despierta.
+    apodos: list[str] = field(default_factory=list)
     distancia_seguridad_cm: float = 15.0
     # El robot ofrece sus herramientas a Claude Code en http://127.0.0.1:<puerto_mcp>/mcp
     puerto_mcp: int = 8765
@@ -216,6 +229,7 @@ class Config:
     vida: ConfigVida = field(default_factory=ConfigVida)
     compras: ConfigCompras = field(default_factory=ConfigCompras)
     karaoke: ConfigKaraoke = field(default_factory=ConfigKaraoke)
+    pc: ConfigPC = field(default_factory=ConfigPC)
 
 
 def _armar(clase, datos: dict):
@@ -283,9 +297,10 @@ def cargar_config(ruta: Path = ARCHIVO) -> Config:
     vida = _armar(ConfigVida, datos.pop("vida", {}))
     compras = _armar(ConfigCompras, datos.pop("compras", {}))
     karaoke = _armar(ConfigKaraoke, datos.pop("karaoke", {}))
+    pc = _armar(ConfigPC, datos.pop("pc", {}))
     return _armar(Config, {**datos, "ev3": ev3, "celular": celular, "voz": voz,
                            "whatsapp": whatsapp, "musica": musica, "busqueda": busqueda,
                            "vigilante": vigilante, "caras": caras, "explorar": explorar,
                            "buscar": buscar, "mapa": mapa, "gasto": gasto,
                            "elevenlabs": elevenlabs, "vida": vida, "compras": compras,
-                           "karaoke": karaoke})
+                           "karaoke": karaoke, "pc": pc})

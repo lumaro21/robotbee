@@ -370,6 +370,21 @@ guarda en `datos/compras.json`.
   da las gracias y baila un poquito) de un golpe fuerte y solo (se sorprende). No reacciona
   mientras él habla, ni con música sonando. `reaccionar_sonidos = false` lo apaga.
 
+## Sus nombres
+
+Responde a `nombre` y a los `apodos` de `robot.toml` (por ejemplo RobotBee, Roberto y Bee).
+Los apodos cortos como "Bee" suenan igual que otras palabras ("vi"), así que solo cuentan
+al principio y con una pausa ("Bee, ¿qué hora es?"), solos ("¿Bee?") o después de
+"hey/oye" ("oye Bee, baila"). Claude también sabe que lo llaman así.
+
+## Si responde lento: la memoria del PC
+
+Con poca memoria libre, Windows saca a Whisper de la RAM y cada respuesta tarda varios
+segundos más. El robot lo vigila: si quedan menos de `memoria_minima_mb` (sección `[pc]`,
+800 MB) por un rato, lo dice en voz alta y nombra los programas que más gastan. El panel
+muestra cuánta memoria queda. Lo que más ayuda: cerrar pestañas de Chrome, VS Code, Acrobat
+o la app de ChatGPT, pausar OneDrive, y reiniciar el robot después.
+
 ## Configuración y datos privados
 
 - Copia `robot.ejemplo.toml` como `robot.toml` y ajústalo (IP del EV3, tu WhatsApp para el

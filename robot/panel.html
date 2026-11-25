@@ -208,6 +208,12 @@ kbd { font: 0.8rem var(--mono); border: 1px solid var(--line); border-radius: 4p
     if (e.iphone) chips.appendChild(chip(e.iphone.conectado ? (e.iphone.en_pausa ? "iPhone en pausa" : "iPhone conectado") : "iPhone sin conectar",
                                          e.iphone.conectado ? (e.iphone.en_pausa ? "warn" : "ok") : "warn"));
     chips.appendChild(e.modelo ? chip(e.modelo.nombre, "ok") : chip("Sin clave: modo eco", "warn"));
+    if (e.pc && e.pc.libre_mb != null) {
+      var gb = (e.pc.libre_mb / 1024).toFixed(1).replace(".", ",");
+      var gasta = (e.pc.programas || []).map(function (p) { return p[0] + " " + (p[1] / 1024).toFixed(1) + " GB"; }).join(", ");
+      chips.appendChild(chip("PC: " + gb + " GB libres", e.pc.baja ? "bad" : "ok",
+                             e.pc.baja ? "Poca memoria: el robot responde lento. Cierra programas" + (gasta ? " (" + gasta + ")" : "") : ""));
+    }
     if (e.elevenlabs && e.elevenlabs.elevenlabs) {
       var el = e.elevenlabs;
       chips.appendChild(el.sin_creditos

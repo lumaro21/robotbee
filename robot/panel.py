@@ -25,7 +25,8 @@ GIRO_GRADOS = 45
 class Panel:
     def __init__(self, cuerpo, nombre: str = "Robot", explorador=None, cerebro=None,
                  celular=None, bateria=None, asistente=None, gasto=None, leer_registro=None,
-                 guardar_modelo=None, puerto: int = 8766) -> None:
+                 guardar_modelo=None, puerto: int = 8766, memoria_pc=None) -> None:
+        self.memoria_pc = memoria_pc
         self.cuerpo = cuerpo
         self.nombre = nombre
         self.explorador = explorador
@@ -41,8 +42,13 @@ class Panel:
 
     # --- Lo que muestra ------------------------------------------------------------
 
+    memoria_pc = None  # robot.salud_pc.AvisoMemoria
+
     def estado(self) -> dict:
         e: dict = {"nombre": self.nombre, "cuerpo": getattr(self.cuerpo, "tipo", "?")}
+        if self.memoria_pc is not None and self.memoria_pc.ultima:
+            e["pc"] = dict(self.memoria_pc.ultima)
+            e["pc"]["programas"] = [list(p) for p in self.memoria_pc.programas]
         b = self.bateria
         if b is not None:
             e["bateria_pct"] = b.ultima.get("bateria_pct")

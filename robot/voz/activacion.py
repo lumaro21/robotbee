@@ -16,6 +16,9 @@ PALABRAS_DE_PARADA = {"para", "parate", "detente", "alto", "stop", "frena", "qui
 # Palabras que pueden acompañar una orden de parar sin cambiar su sentido ("¡alto ahí!").
 # Cualquier otra palabra la descarta: "para ti" o "para siempre" (letras de canciones) no frenan.
 ACOMPANANTES = {"ya", "ahi", "ahora", "porfa", "por", "favor", "hey", "oye", "ey", "todo"}
+# Lo que se dice antes de llamarlo ("oye Bee"): con eso, un apodo corto sí cuenta
+LLAMADOS = {"hey", "oye", "ey", "ei", "hola", "ok", "okey", "oiga", "ay", "eh"}
+CORTO = 3  # un nombre que suena así de corto ("bi") se confunde con otras palabras
 
 
 def normalizar(texto: str) -> str:
@@ -31,8 +34,11 @@ def es_orden_de_parar(texto: str) -> bool:
 
 
 class Activacion:
-    def __init__(self, nombre: str, ventana_s: float = 20.0) -> None:
+    def __init__(self, nombre: str, ventana_s: float = 20.0, apodos=()) -> None:
         self.nombre = normalizar(nombre).split()
+        # Todos los nombres a los que responde, como suenan: "robotbi", "roberto", "bi"
+        self.nombres = [self._sonido("".join(normalizar(n).split()))
+                        for n in [nombre, *apodos] if normalizar(n)]
         self.ventana_s = ventana_s
         self._abierta_hasta = 0.0
 
@@ -64,24 +70,37 @@ class Activacion:
         Whisper puede partir el nombre en varias palabras ("RobotBee" -> "Robot B" o
         "Robot Bee"), así que se comparan grupos de 1 a 3 palabras pegadas.
         """
-        if not self.nombre:
+        if not self.nombres:
             return None
         originales = texto.split()
         palabras = [normalizar(p) for p in originales]
-        objetivo = self._sonido("".join(self.nombre))
         for inicio in range(min(4, len(palabras))):
             mejor = None  # (parecido, cuántas palabras)
-            for largo in (1, 2, 3):
-                if inicio + largo > len(palabras):
-                    break
-                candidato = self._sonido("".join(palabras[inicio:inicio + largo]))
-                if self._se_parece(candidato, objetivo):
-                    parecido = SequenceMatcher(None, candidato, objetivo).ratio()
-                    if mejor is None or parecido > mejor[0]:
-                        mejor = (parecido, largo)
+            for objetivo in self.nombres:
+                corto = len(objetivo) <= CORTO
+                if corto and not self._llamado_corto(originales, palabras, inicio):
+                    continue
+                for largo in ((1,) if corto else (1, 2, 3)):
+                    if inicio + largo > len(palabras):
+                        break
+                    candidato = self._sonido("".join(palabras[inicio:inicio + largo]))
+                    # Corto: igualito, o como letra ("B" o "Be" por "Bee")
+                    if (candidato in (objetivo, objetivo[0], objetivo[0] + "e") if corto
+                            else self._se_parece(candidato, objetivo)):
+                        parecido = SequenceMatcher(None, candidato, objetivo).ratio()
+                        if mejor is None or parecido > mejor[0]:
+                            mejor = (parecido, largo)
             if mejor is not None:
                 return " ".join(originales[inicio + mejor[1]:]).lstrip(" ,.;:").strip()
         return None
+
+    @staticmethod
+    def _llamado_corto(originales: list[str], palabras: list[str], inicio: int) -> bool:
+        """Un apodo corto cuenta si es lo primero y lleva pausa ("Bee, ¿qué hora es?"), si va
+        solo ("¿Bee?"), o si antes dijeron "hey/oye" ("oye Bee...")."""
+        if inicio > 0:
+            return all(p in LLAMADOS for p in palabras[:inicio])
+        return len(originales) == 1 or originales[0].rstrip("?!¡¿").endswith((",", ".", ":", ";"))
 
     def revisar(self, texto: str, forzado: bool = False, ahora: float | None = None) -> str | None:
         """Devuelve el pedido (sin el nombre) si va dirigido al robot; si no, None."""

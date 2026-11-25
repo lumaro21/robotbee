@@ -75,7 +75,8 @@ class Asistente:
         self.transcriptor = transcriptor
         self.cerebro = cerebro
         self.registro = registro
-        self.activacion = Activacion(cfg.nombre, cfg.voz.ventana_conversacion_s)
+        self.activacion = Activacion(cfg.nombre, cfg.voz.ventana_conversacion_s,
+                                     apodos=getattr(cfg, "apodos", ()))
         self._audios: queue.Queue = queue.Queue(maxsize=3)
         self._pedidos: queue.Queue = queue.Queue()
         self._hilos: list[threading.Thread] = []
