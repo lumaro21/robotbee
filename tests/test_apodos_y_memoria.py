@@ -24,6 +24,17 @@ def test_un_apodo_corto_no_lo_despierta_por_accidente():
         assert a.revisar(texto, ahora=0) is None, texto
 
 
+def test_un_apodo_que_es_palabra_comun_solo_cuando_lo_llaman():
+    a = Activacion("RobotBee", apodos=["Roberto", "Bee", "Gordo"])
+    for texto, pedido in [("Gordo, ¿qué hora es?", "¿qué hora es?"), ("Oye gordo, baila", "baila"),
+                          ("¿Gordo?", ""), ("Hola gordo", ""),
+                          ("Roberto cuéntame un chiste", "cuéntame un chiste")]:
+        assert a.revisar(texto, ahora=0) == pedido, texto
+    for texto in ("Qué gordo está el perro", "Estoy gordo", "Gordo es mi gato",
+                  "El gordo de mi primo vino"):
+        assert a.revisar(texto, ahora=0) is None, texto
+
+
 def test_sin_apodos_sigue_igual():
     a = Activacion("RobotBee")
     assert a.revisar("Hey RobotBee, ven", ahora=0) == "ven"
@@ -35,7 +46,7 @@ def test_el_cerebro_sabe_sus_otros_nombres():
     from tests.test_conversacion import ClienteEnVivo, Servidor
     c = Cerebro(Servidor(), "RobotBee", cliente=ClienteEnVivo(), registro=lambda *_: None,
                 apodos=["Roberto", "Bee"])
-    assert "También te llaman Roberto o Bee" in c.sistema
+    assert "También te llaman Roberto o Bee: son apodos de cariño" in c.sistema
 
 
 def memoria(libres, cfg=None):
