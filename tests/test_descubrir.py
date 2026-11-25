@@ -162,8 +162,8 @@ def test_no_busca_a_cada_rato(cuerpo_que_se_movio, monkeypatch):
     busquedas = []
     monkeypatch.setattr(descubrir, "buscar_servidor",
                         lambda *a, **k: busquedas.append(1) or None)
-    for _ in range(3):
-        with pytest.raises(ErrorRobot, match="No pude hablar"):
+    for _ in range(3):  # la primera busca; las siguientes fallan enseguida (EV3 caído)
+        with pytest.raises(ErrorRobot, match="No pude hablar|no está respondiendo"):
             cuerpo.sensores()
     assert len(busquedas) == 1
 
