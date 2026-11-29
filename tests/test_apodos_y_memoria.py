@@ -123,3 +123,18 @@ def test_entiende_su_nombre_mal_escrito_despues_de_hey():
     for texto in ("Rodney vino ayer", "Hola Rodrigo", "¡Hey, Rodríguez!",
                   "Hola Romero, ¿cómo estás?", "Romero, ven", "Oye Rosa, ven", "Hey ropa"):
         assert a.revisar(texto, ahora=0) is None, texto
+
+
+def test_avisa_claro_si_se_llego_al_limite_de_gasto_del_mes():
+    import anthropic
+
+    from robot.cerebro import _vuelve_el, explicar_error
+    mensaje = ("Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', "
+               "'message': 'You have reached your specified API usage limits. You will regain "
+               "access on 2026-12-01 at 00:00 UTC.'}}")
+    e = anthropic.BadRequestError.__new__(anthropic.BadRequestError)  # sin red: solo el mensaje
+    Exception.__init__(e, mensaje)
+    frase = explicar_error(e)
+    assert frase.startswith("Llegué al límite de gasto de Claude")
+    assert _vuelve_el(mensaje) in frase and "consola de Claude" in frase
+    assert _vuelve_el("sin fecha") == ""

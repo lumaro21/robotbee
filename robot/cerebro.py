@@ -199,12 +199,38 @@ def crear_cliente() -> anthropic.Anthropic | None:
     return None
 
 
+MESES_ES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+            "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def _vuelve_el(mensaje: str) -> str:
+    """«regain access on 2026-12-01 at 00:00 UTC» -> «el 30 de noviembre a las 7 de la noche»
+    (en la hora de este PC)."""
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2}) at (\d{1,2}):(\d{2}) UTC", mensaje)
+    if not m:
+        return ""
+    from datetime import datetime, timezone
+    a, mes, d, h, mi = (int(x) for x in m.groups())
+    local = datetime(a, mes, d, h, mi, tzinfo=timezone.utc).astimezone()
+    h12 = local.hour % 12 or 12
+    parte = ("de la mañana" if 5 <= local.hour < 12 else "de la tarde" if 12 <= local.hour < 19
+             else "de la noche")
+    hora = f"la una {parte}" if h12 == 1 else f"las {h12}{':%02d' % local.minute if local.minute else ''} {parte}"
+    return f"el {local.day} de {MESES_ES[local.month - 1]} a {hora}"
+
+
 def explicar_error(e: Exception) -> str:
     """Una frase para decir en voz alta cuando el cerebro no pudo pensar."""
     if isinstance(e, anthropic.AuthenticationError):
         return "Mi clave de Anthropic no funciona. Hay que revisar el archivo de la clave."
     if isinstance(e, anthropic.BadRequestError) and "credit balance" in str(e).lower():
         return "Mi cuenta de Anthropic se quedó sin saldo. Hay que cargar créditos para que pueda pensar."
+    if isinstance(e, anthropic.APIStatusError) and "usage limits" in str(e).lower():
+        cuando = _vuelve_el(str(e))
+        return ("Llegué al límite de gasto de Claude que tiene la cuenta para este mes, así que "
+                "no puedo pensar" + (f" hasta {cuando}" if cuando else " por ahora") + ". Lo "
+                "sencillo sigue funcionando: parar, la música, la hora, la lista de compras y "
+                "los juegos. Para seguir antes, hay que subir el límite en la consola de Claude.")
     if isinstance(e, anthropic.RateLimitError):
         return "Estoy pensando demasiado rápido para mi cuenta. Dame un momento y repítemelo."
     if isinstance(e, anthropic.APIConnectionError):
