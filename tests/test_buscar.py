@@ -93,7 +93,7 @@ def test_si_no_la_conoce_dice_cuales_conoce():
     b = buscador(cuerpo, CelularFalso(), CarasEnLaHabitacion(cuerpo, 0, 0))
     with pytest.raises(ErrorRobot, match="No conozco la cara de Pedro.*Lu, Sofía"):
         b.buscar("Pedro")
-    assert b.conoce("maria") == "Sofía"  # basta el primer nombre, sin tilde
+    assert b.conoce("sofia") == "Sofía"  # basta el primer nombre, sin tilde
     assert not b.activo
 
 
