@@ -14,6 +14,7 @@ import hashlib
 import json
 import secrets
 import ssl
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -317,7 +318,9 @@ class Celular:
 
 class _ServidorHTTP(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False  # que falle si el puerto ya está ocupado
+    # Que falle si el puerto ya está ocupado. En Windows eso pide False; en Mac y Linux también
+    # falla con True, y False impediría volver a arrancar el robot justo después de cerrarlo.
+    allow_reuse_address = sys.platform != "win32"
     contexto_tls: ssl.SSLContext | None = None
     celular: Celular
 

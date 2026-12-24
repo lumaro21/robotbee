@@ -29,7 +29,7 @@ from robot.voz.voz_pc import decir_en_pc
 from robot.fotos import Fotos
 from robot.vision.vigia import Vigia
 from robot.google.cuenta import cargar_cuenta
-from robot.musica import Musica, salida_de_audio
+from robot.musica import crear_musica, salida_de_audio
 from robot.whatsapp import WhatsApp
 from robot.servidor_mcp import crear_servidor
 from robot.voz.transcriptor import Transcriptor
@@ -132,7 +132,7 @@ def main(argv=None) -> int:
                  "Google: sin autorizar (python -m robot.google autorizar)")
     except Exception as e:
         registro(f"Google: no pude conectarme ({e})")
-    musica = Musica(cfg.musica.navegador, cfg.musica.perfil)
+    musica = crear_musica(cfg.musica.navegador, cfg.musica.perfil)
     registro(f"Música: en {musica.navegador.stem if musica.navegador else 'ningún navegador'}, "
              f"por {salida_de_audio()}")
     whatsapp = None

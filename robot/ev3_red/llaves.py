@@ -28,6 +28,7 @@ def asegurar_llave_ssh() -> Path:
         LLAVE_SSH.write_bytes(llave.private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH,
             serialization.NoEncryption()))
+        LLAVE_SSH.chmod(0o600)  # en Mac y Linux, ssh no usa una llave que otros puedan leer
         LLAVE_SSH_PUB.write_bytes(llave.public_key().public_bytes(
             serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH) + b" robot-pc\n")
     return LLAVE_SSH

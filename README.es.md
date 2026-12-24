@@ -35,6 +35,11 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -e ".[dev,gpu]"     # además, Whisper en una tarjeta NVIDIA
 ```
 
+En un Mac basta con tener [uv](https://docs.astral.sh/uv/) y correr `./arrancar.sh --simulado`
+(o `./arrancar.sh` para buscar el EV3): la primera vez instala todo, baja la voz y los modelos
+de caras, crea `robot.toml` y pide la clave de Anthropic. En el Mac no hay WhatsApp, ni canción
+siguiente o anterior, y la música se abre en un perfil aparte, sin tu sesión de YouTube.
+
 La lista de paquetes está en `pyproject.toml`. Los modelos de Whisper y las voces se
 descargan solos en `datos\modelos` la primera vez.
 

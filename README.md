@@ -77,6 +77,15 @@ copy robot.ejemplo.toml robot.toml
 .venv\Scripts\python.exe -m pytest
 ```
 
+On a Mac, [uv](https://docs.astral.sh/uv/) is the only requirement; the first run installs
+everything, downloads the voice and face models and asks for your Anthropic key:
+
+```bash
+./arrancar.sh --simulado     # no EV3 needed
+```
+
+Not available on Mac: WhatsApp, next/previous song, and music with your own YouTube session.
+
 Put your Anthropic key in the `ANTHROPIC_API_KEY` environment variable. Full setup
 (EV3 over WiFi, iPhone face, voices) is documented in [README.es.md](README.es.md).
 

@@ -43,6 +43,8 @@ def _proteger(ruta) -> None:
         subprocess.run(["icacls", str(ruta), "/inheritance:r", "/grant:r",
                         f"{os.environ.get('USERNAME', '')}:F", "*S-1-5-18:F", "*S-1-5-32-544:F"],
                        capture_output=True)
+    else:
+        os.chmod(ruta, 0o600)
 
 
 def autorizar() -> str:

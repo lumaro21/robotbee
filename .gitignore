@@ -19,3 +19,6 @@ pytest-cache-files-*/
 credenciales*.json
 token*.json
 clave_*.txt
+
+# Lo que deja la instalación
+*.egg-info/

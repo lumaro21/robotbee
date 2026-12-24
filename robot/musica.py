@@ -6,11 +6,15 @@ en una ventana aparte de Chrome (o Edge, según robot.toml):
   tienes Premium. Para detenerla se cierra solo esa ventana, que el robot recuerda.
 - o con un perfil aparte (perfil = "aparte"): una instancia separada del navegador.
 Pausa y "siguiente" usan las teclas multimedia de Windows.
+
+En el Mac (MusicaMac) la ventana es siempre la del perfil aparte: pausar la cierra y seguir la
+abre otra vez donde iba. "Siguiente" y "anterior" solo funcionan en Windows.
 """
 from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -18,12 +22,15 @@ from pathlib import Path
 from robot.config import RAIZ
 
 CARPETA_DATOS = RAIZ / "datos"
+APPS_MAC = (Path("/Applications"), Path.home() / "Applications")
 NAVEGADORES = {
     "chrome": [Path(os.environ.get("ProgramFiles", "")) / "Google/Chrome/Application/chrome.exe",
                Path(os.environ.get("ProgramFiles(x86)", "")) / "Google/Chrome/Application/chrome.exe",
-               Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe"],
+               Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+               *(base / "Google Chrome.app/Contents/MacOS/Google Chrome" for base in APPS_MAC)],
     "edge": [Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe",
-             Path(os.environ.get("ProgramFiles", "")) / "Microsoft/Edge/Application/msedge.exe"],
+             Path(os.environ.get("ProgramFiles", "")) / "Microsoft/Edge/Application/msedge.exe",
+             *(base / "Microsoft Edge.app/Contents/MacOS/Microsoft Edge" for base in APPS_MAC)],
 }
 # Teclas multimedia de Windows (las que respeta YouTube en el navegador)
 TECLAS = {"pausar": 0xB3, "seguir": 0xB3, "siguiente": 0xB0, "anterior": 0xB1}
@@ -64,20 +71,38 @@ def _com(funcion):
             pass
 
 
+def _osascript(orden: str) -> str:
+    """Una orden de AppleScript en el Mac (el volumen no necesita permisos)."""
+    r = subprocess.run(["osascript", "-e", orden], capture_output=True, text=True, timeout=10)
+    if r.returncode != 0:
+        raise ErrorMusica(f"El Mac no dejó cambiar el volumen: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
 def salida_de_audio() -> str:
+    if sys.platform != "win32":
+        return "el parlante de este computador"
     from pycaw.pycaw import AudioUtilities
     return _com(lambda: AudioUtilities.GetSpeakers().FriendlyName)
 
 
 def poner_volumen(porcentaje: int) -> int:
-    from pycaw.pycaw import AudioUtilities
     porcentaje = max(0, min(100, int(porcentaje)))
+    if sys.platform == "darwin":
+        _osascript(f"set volume output volume {porcentaje}")
+        return porcentaje
+    from pycaw.pycaw import AudioUtilities
     _com(lambda: AudioUtilities.GetSpeakers().EndpointVolume.SetMasterVolumeLevelScalar(
         porcentaje / 100, None))
     return porcentaje
 
 
 def leer_volumen() -> int:
+    if sys.platform == "darwin":
+        volumen = _osascript("output volume of (get volume settings)")
+        if not volumen.isdigit():  # "missing value": un parlante sin volumen propio (HDMI)
+            raise ErrorMusica("El parlante que usa el Mac no deja leer su volumen.")
+        return int(volumen)
     from pycaw.pycaw import AudioUtilities
     return _com(lambda: round(
         AudioUtilities.GetSpeakers().EndpointVolume.GetMasterVolumeLevelScalar() * 100))
@@ -159,7 +184,7 @@ class Musica:
 
     def poner(self, busqueda: str, mezcla: bool = True) -> dict:
         if self.navegador is None:
-            raise ErrorMusica("No encontré Chrome ni Edge en este PC.")
+            raise ErrorMusica("No encontré Chrome ni Edge en este computador.")
         resultados = self._buscar(busqueda)
         if not resultados:
             raise ErrorMusica(f"No encontré nada en YouTube para «{busqueda}».")
@@ -169,23 +194,27 @@ class Musica:
             url += f"&list=RD{video['id']}"
         with self._candado:
             self._cerrar_ventana()
-            if self.perfil == "aparte":
-                perfil = carpeta_perfil(self.navegador)
-                perfil.mkdir(parents=True, exist_ok=True)
-                opciones = [f"--user-data-dir={perfil}", "--no-first-run",
-                            "--no-default-browser-check"]
-            else:
-                opciones = [f"--profile-directory={self.perfil}"]
             antes = self._ventanas(self._programa)
-            self._proceso = self._lanzar(
-                [str(self.navegador), *opciones, f"--app={url}",
-                 "--autoplay-policy=no-user-gesture-required", "--window-size=640,400"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._abrir(url)
             if self.perfil != "aparte":
                 self._ventana = self._esperar_ventana_nueva(antes)
             self.actual = {**video, "url": url, "mezcla": mezcla}
         return {"sonando": video["titulo"], "canal": video["canal"], "mezcla": mezcla,
                 "sale_por": self._salida()}
+
+    def _abrir(self, url: str) -> None:
+        """Abre el navegador en su propia ventana con esa dirección."""
+        if self.perfil == "aparte":
+            perfil = carpeta_perfil(self.navegador)
+            perfil.mkdir(parents=True, exist_ok=True)
+            opciones = [f"--user-data-dir={perfil}", "--no-first-run",
+                        "--no-default-browser-check"]
+        else:
+            opciones = [f"--profile-directory={self.perfil}"]
+        self._proceso = self._lanzar(
+            [str(self.navegador), *opciones, f"--app={url}",
+             "--autoplay-policy=no-user-gesture-required", "--window-size=640,400"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def controlar(self, accion: str) -> dict:
         if accion == "detener":
@@ -229,3 +258,44 @@ class Musica:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
         self._proceso = None
+
+
+class MusicaMac(Musica):
+    """La música fuera de Windows, sin teclas multimedia ni ventanas de Windows.
+
+    Usa siempre el perfil aparte, que se puede cerrar sin tocar tus otras ventanas."""
+
+    def __init__(self, navegador: str | Path | None = "chrome", reloj=time.monotonic, **kw) -> None:
+        super().__init__(navegador, "aparte", ventanas=lambda programa: set(), **kw)
+        self._reloj = reloj
+        self._inicio = 0.0  # cuándo empezó a sonar (descontando las pausas)
+        self._pausada_en: float | None = None  # segundos que llevaba al pausarla
+
+    def poner(self, busqueda: str, mezcla: bool = True) -> dict:
+        r = super().poner(busqueda, mezcla)
+        self._inicio, self._pausada_en = self._reloj(), None
+        return r
+
+    def controlar(self, accion: str) -> dict:
+        if accion in ("siguiente", "anterior"):
+            raise ErrorMusica("En el Mac no puedo cambiar de canción: pídeme otra por su nombre.")
+        if accion not in ("pausar", "seguir"):
+            return super().controlar(accion)
+        with self._candado:
+            if self.actual is None:
+                raise ErrorMusica("No hay música sonando. Usa poner_musica primero.")
+            if accion == "pausar" and self._pausada_en is None:
+                self._pausada_en = self._reloj() - self._inicio
+                self._cerrar_ventana()
+            elif accion == "seguir" and self._pausada_en is not None:
+                # En una mezcla, pasada la primera canción no se sabe por cuál iba: desde el inicio
+                segundo = int(self._pausada_en)
+                if segundo >= (self.actual.get("duracion_s") or float("inf")):
+                    segundo = 0
+                self._abrir(self.actual["url"] + (f"&t={segundo}s" if segundo else ""))
+                self._inicio, self._pausada_en = self._reloj() - segundo, None
+        return {"hecho": accion}
+
+
+def crear_musica(navegador: str, perfil: str) -> Musica:
+    return Musica(navegador, perfil) if sys.platform == "win32" else MusicaMac(navegador)
